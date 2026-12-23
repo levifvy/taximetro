@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: taxitech-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-taxitech}
+      POSTGRES_USER: ${POSTGRES_USER:-taxitech}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taxitech_secret}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-taxitech} -d ${POSTGRES_DB:-taxitech}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - taxitech-net
+
+  taxitech-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taxitech-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${TAXITECH_PORT:-8000}:8000"
+    environment:
+      TAXITECH_STORAGE: ${TAXITECH_STORAGE:-sql}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-taxitech}:${POSTGRES_PASSWORD:-taxitech_secret}@db:5432/${POSTGRES_DB:-taxitech}}
+      TAXITECH_CONFIG_PATH: /app/config/config.json
+      TAXITECH_DATA_DIR: /app/data
+      TAXITECH_LOG_DIR: /app/logs
+      TAXITECH_DEFAULT_PASSWORD: ${TAXITECH_DEFAULT_PASSWORD:-taxitech2025}
+      TAXITECH_ADMIN_PASSWORD: ${TAXITECH_ADMIN_PASSWORD:-admin2025}
+      TAXITECH_SECRET_KEY: ${TAXITECH_SECRET_KEY:-taxitech-dev-secret-change-in-production-2025}
+    volumes:
+      - ./config:/app/config
+      - taxitech_data:/app/data
+      - taxitech_logs:/app/logs
+    networks:
+      - taxitech-net
+
+volumes:
+  pgdata:
+    name: taxitech_pgdata
+  taxitech_data:
+    name: taxitech_data
+  taxitech_logs:
+    name: taxitech_logs
+
+networks:
+  taxitech-net:
+    driver: bridge

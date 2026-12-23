@@ -1,164 +1,256 @@
-<img width="11520" height="3456" alt="Copia de Banner notebooks" src="https://github.com/user-attachments/assets/1c187a02-2294-4f4b-ba84-63766c051a15" />
-
-# 🚕 TaxiTech Solutions — Sistema de Taxímetro Digital
-
 <div align="center">
+  <img src="assets/taxi-7433597_1280.jpg" alt="TaxiTech Solutions — Taxímetro Digital" width="100%" />
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)
-![Estado](https://img.shields.io/badge/Estado-En%20desarrollo-yellow)
-![Sprint](https://img.shields.io/badge/Sprint-1-orange)
-![Prioridad](https://img.shields.io/badge/Prioridad-Alta-red)
+  # 🚕 TaxiTech Solutions — Sistema de Taxímetro Digital (`TTX-247`)
+
+  [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+  [![FastAPI](https://img.shields.io/badge/FastAPI-REST%20v1-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+  [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.x-D71F00)](https://www.sqlalchemy.org/)
+  [![Security](https://img.shields.io/badge/Auth-Argon2id%20%2B%20HMAC--SHA256-10B981)](docs/guia_usuario_y_despliegue.md)
+  [![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+  [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+  [![Estado](https://img.shields.io/badge/Estado-Fases%201--4%20Completadas-10B981)](#resumen-de-fases-e-historias-de-usuario)
+
+  **Sustitución integral de los taxímetros físicos Hale T200 por una plataforma modular en Python con CLI, GUI táctil para tablet, API REST v1, Panel Web de Flota y despliegue contenerizado.**
 
 </div>
 
 ---
 
-> **Proyecto:** `TTX-247` — Modernización del sistema de facturación en flota
+## 📚 Documentación del Proyecto
 
-> **Cliente:** TaxiTech Solutions S.L. *(empresa de gestión de flotas de taxi, Madrid)*
-
-> **Equipo asignado:** Backend Squad — Nuevas incorporaciones
-
-> **Deadline:** Una semana a partir de la fecha de inicio del proyecto.
-
----
-
-## 📩 Contexto del Encargo
-
-El equipo de operaciones de **TaxiTech Solutions** lleva desde 2018 usando taxímetros físicos de la marca Hale modelo T200. El fabricante dejó de dar soporte en 2023 y los dispositivos están empezando a fallar en flota.
-
-La dirección ha tomado la decisión de **migrar a un sistema 100% software** antes de Q3 2025. El CTO ha abierto este proyecto piloto para validar el concepto con un **prototipo funcional** antes de comprometer presupuesto con un proveedor externo.
-
-Tu equipo ha sido asignado para desarrollar el prototipo.
+| Documento | Descripción |
+| :--- | :--- |
+| **[`docs/brifing.md`](docs/brifing.md)** | **Briefing original íntegro del cliente** (copia exacta byte a byte del encargo inicial `TTX-247`). |
+| **[`ARCHITECTURE.md`](ARCHITECTURE.md)** | Arquitectura Hexagonal / Clean Architecture, árbol final del repositorio, diagramas Mermaid y justificación técnica. |
+| **[`docs/guia_usuario_y_despliegue.md`](docs/guia_usuario_y_despliegue.md)** | Manual operativo para **conductores**, **responsables de flota** e **ingenieros de despliegue/ops**. |
 
 ---
 
-## 🗣️ Briefing del Cliente
+## 📋 Resumen de Fases e Historias de Usuario
 
-> *"Necesitamos algo que los taxistas puedan arrancar al inicio del turno y que calcule lo que le cuesta al pasajero en tiempo real. Cuando el taxi está parado en un semáforo, el contador sigue corriendo pero más despacio. En marcha, corre más rápido. Al llegar al destino, el taxista pulsa un botón, sale el total, y listo. Nos gustaría también poder ver un histórico de carreras del día. Si puede tener contraseña para que no lo toquen los pasajeros, mejor. Y si en el futuro se puede ver desde el móvil o una tablet en el taxi, perfecto."*
-> — Director de Operaciones, TaxiTech Solutions
+Todas las fases incrementales y las historias de usuario (`US-01` a `US-09`) definidas en [`docs/brifing.md`](docs/brifing.md) han sido implementadas y verificadas:
 
-**Tarifas vigentes (Zona EMT Madrid, junio 2025):**
-- Taxi **parado o velocidad < 20 km/h**: `0.02 €/segundo`
-- Taxi **en movimiento**: `0.05 €/segundo`
+| Fase | Entregable Principal | Historias de Usuario | Persistencia | Estado |
+| :--- | :--- | :--- | :--- | :---: |
+| **🟢 Fase 1** | MVP CLI interactivo con encadenamiento de carreras y cálculo en tiempo real | `US-01`, `US-02`, `US-03`, `US-04` | Memoria (`InMemoryRideRepository`) | ✅ Completada |
+| **🟡 Fase 2** | Persistencia JSON/CSV incremental, logging rotativo UTF-8 y tarifas externas sin redeploy | `US-05`, `US-06`, `US-07` | Archivos planos (`FileRideRepository`) | ✅ Completada |
+| **🟠 Fase 3** | Refactorización Clean Architecture, autenticación Argon2id y GUI táctil Tkinter para tablet | `US-08`, `US-09` | Archivos planos (`FileRideRepository` + `JsonUserRepository`) | ✅ Completada |
+| **🔴 Fase 4** | API REST v1 (FastAPI), Panel Web Cabina/Flota offline-ready, SQLAlchemy 2.x y Docker Compose | `US-01` a `US-09` + Producción | Relacional (`SQLRideRepository`: SQLite / PostgreSQL 16) | ✅ Completada |
 
----
-
-## 📋 Historias de Usuario
-
-El equipo de producto ha desglosado el briefing en las siguientes historias. Están priorizadas por el cliente usando MoSCoW.
-
-| ID | Historia | Prioridad |
-|----|----------|-----------|
-| US-01 | Como taxista, quiero iniciar una carrera con un solo comando para empezar a cobrar desde el momento de arranque | Must |
-| US-02 | Como taxista, quiero cambiar el estado entre "parado" y "en movimiento" para que la tarifa se ajuste | Must |
-| US-03 | Como taxista, quiero finalizar la carrera y ver el total en euros para cobrar al pasajero | Must |
-| US-04 | Como taxista, quiero poder iniciar otra carrera sin cerrar el programa para no perder tiempo entre servicios | Must |
-| US-05 | Como responsable de flota, quiero ver el histórico de carreras del día para cuadrar caja | Should |
-| US-06 | Como técnico, quiero que el sistema genere logs de operación para diagnosticar errores en producción | Should |
-| US-07 | Como técnico, quiero poder cambiar las tarifas en un fichero de configuración sin redeployar | Should |
-| US-08 | Como responsable de flota, quiero que el sistema requiera contraseña para protegerlo de manipulaciones | Could |
-| US-09 | Como taxista, quiero una interfaz visual con botones grandes para usarlo fácilmente con el móvil o tablet | Could |
+| ID | Historia de Usuario | Prioridad | Estado |
+| :--- | :--- | :---: | :---: |
+| `US-01` | Iniciar una carrera con un solo comando para empezar a cobrar desde el arranque | Must | ✅ |
+| `US-02` | Cambiar entre estado **parado** (`0.02 €/s`) y **en movimiento** (`0.05 €/s`) | Must | ✅ |
+| `US-03` | Finalizar la carrera y mostrar el importe total en euros con 2 decimales | Must | ✅ |
+| `US-04` | Encadenar nuevas carreras sin reiniciar ni cerrar la aplicación | Must | ✅ |
+| `US-05` | Consultar histórico diario, cuadre de caja y exportación CSV | Should | ✅ |
+| `US-06` | Generar logs estructurados rotativos para diagnóstico en producción | Should | ✅ |
+| `US-07` | Modificar tarifas dinámicamente en `config/config.json` sin redeploy | Should | ✅ |
+| `US-08` | Proteger el sistema con contraseña hasheada (Argon2id, cero texto plano) | Could | ✅ |
+| `US-09` | Interfaz visual con botones grandes para tablet / móvil (Tkinter + Web Cockpit) | Could | ✅ |
 
 ---
 
-## 📊 Fases de Entrega
+## 🏗️ Arquitectura y Estructura del Repositorio
 
-El proyecto se divide en **4 fases incrementales**. Cada fase es un entregable autónomo y funcional.
+El sistema aplica **Arquitectura Hexagonal (Ports & Adapters)** + **Clean Architecture**: el cálculo de tarifas y el ciclo de vida de la carrera son independientes de la interfaz (CLI, Tkinter, REST/Web) y del motor de persistencia (Memoria, JSON/CSV, SQLite, PostgreSQL).
 
----
-
-### 🟢 Fase 1 — MVP Funcional (US-01 a US-04)
-
-El primer entregable es un CLI operativo que cubra el flujo completo de una carrera. El cliente necesita validar la lógica de tarifas antes de avanzar con cualquier otra funcionalidad.
-
-El sistema debe arrancar desde terminal, presentar las instrucciones de uso, y permitir al conductor gestionar el estado del vehículo mediante comandos de teclado. La tarifa se acumula de forma continua en función del estado activo y el tiempo transcurrido. Al finalizar la carrera, el importe total se muestra en euros con dos decimales. El proceso no debe cerrarse entre carreras: el conductor necesita encadenar servicios sin interrupciones.
-
-**Requisitos funcionales:**
-
-- Al arrancar, el sistema debe explicar al conductor cómo usarlo sin necesidad de documentación externa
-- El conductor debe poder indicar en cada momento si el vehículo está parado o en movimiento
-- El importe se acumula de forma continua según el estado activo y el tiempo transcurrido, aplicando la tarifa correspondiente en cada tramo
-- Al cerrar la carrera, el sistema muestra el importe total a cobrar
-- El sistema debe permitir encadenar carreras de forma inmediata, sin interrupciones entre servicios
-
----
-
-### 🟡 Fase 2 — Observabilidad y Persistencia (US-05, US-06, US-07)
-
-El cliente ha solicitado que el sistema sea auditable y que los datos sobrevivan al cierre de la aplicación. Esta fase añade trazabilidad operativa y persistencia de negocio.
-
-El sistema debe registrar todos los eventos relevantes —arranque, cambios de estado, cierre de carrera, errores— en un log estructurado accesible para el equipo técnico. El historial de carreras debe escribirse en disco de forma incremental y estar disponible en la siguiente sesión sin intervención manual. Las tarifas deben poder modificarse mediante un fichero de configuración externo, sin necesidad de tocar el código ni redeployar.
-
-**Requisitos funcionales:**
-
-- El sistema debe registrar en todo momento qué está ocurriendo: arranque, cambios de estado del vehículo, cierre de carrera y cualquier error. Ese registro debe ser accesible para el equipo técnico sin necesidad de intervenir en el proceso en ejecución
-- Al finalizar cada carrera, los datos relevantes —fecha, duración e importe— deben quedar guardados de forma permanente y estar disponibles en sesiones posteriores sin ninguna acción manual
-- Las tarifas deben poder actualizarse sin modificar el código ni redeployar la aplicación
-- La lógica de cálculo de tarifas debe estar cubierta por tests automatizados
-
----
-
-### 🟠 Fase 3 — Arquitectura y Experiencia de Usuario (US-08, US-09)
-
-Con el MVP validado, el cliente quiere una versión del sistema que pueda mantenerse a largo plazo y que resulte usable para conductores con poca experiencia técnica. Esta fase implica una refactorización estructural y la incorporación de una interfaz gráfica.
-
-El código debe reorganizarse bajo un modelo orientado a objetos con responsabilidades claramente delimitadas entre componentes. El acceso al sistema debe protegerse mediante autenticación por contraseña, almacenada de forma segura. La interfaz gráfica debe ser funcional en una tablet montada en el vehículo: botones grandes, estado visible de un vistazo y contador actualizado en tiempo real sin que la interfaz se bloquee.
-
-**Requisitos funcionales:**
-
-- El código debe estar organizado de forma que cada componente tenga una responsabilidad clara y pueda modificarse o sustituirse sin afectar al resto del sistema
-- El acceso a la aplicación debe estar protegido por contraseña. Las credenciales deben almacenarse de forma segura: ningún valor sensible puede guardarse en texto plano
-- La interfaz gráfica debe ser funcional en una tablet montada en el vehículo: estado del taxi visible de un vistazo, importe actualizado en tiempo real e interacción táctil cómoda. La interfaz no debe bloquearse en ningún momento durante el uso
-
----
-
-### 🔴 Fase 4 — Versión de Producción
-
-Esta fase convierte el prototipo en un sistema desplegable. El cliente quiere poder instalar la aplicación en los vehículos de la flota sin dependencias manuales, y acceder al historial de operaciones desde cualquier dispositivo conectado a la red del taxi.
-
-El historial migra de fichero plano a base de datos relacional. La lógica de negocio se expone mediante una API REST que puede ser consumida tanto por la interfaz web incluida como por integraciones futuras. El sistema completo debe poder desplegarse con un único comando.
-
-**Requisitos funcionales:**
-
-- El historial de carreras debe almacenarse en una base de datos que garantice integridad y permita consultas estructuradas
-- La lógica de negocio debe exponerse a través de una API que permita iniciar carreras, cambiar su estado, finalizarlas y consultar el historial. Esta API debe poder ser consumida por cualquier cliente web o móvil en el futuro
-- El sistema debe incluir un panel web accesible desde el navegador para que el responsable de flota pueda consultar el historial sin instalar nada
-- El despliegue debe poder realizarse con un único comando, sin configuración manual del entorno. Los datos deben sobrevivir a reinicios del sistema
+```plaintext
+taximetro/
+├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   └── feature.yml               # Plantilla de historias de usuario TTX-247
+│   └── workflows/
+│       └── ci.yml                    # CI GitHub Actions (Python 3.11 y 3.12)
+├── assets/
+│   └── taxi-7433597_1280.jpg         # Banner del proyecto
+├── config/
+│   ├── config.json                   # Tarifas externas recargables en caliente (US-07)
+│   └── logging.conf                  # Configuración de logging estructurado (US-06)
+├── docs/
+│   ├── brifing.md                    # Briefing original del cliente (byte-idéntico)
+│   └── guia_usuario_y_despliegue.md  # Manual operativo y de despliegue
+├── scripts/
+│   └── start.ps1                     # Lanzador rápido para Windows PowerShell
+├── src/
+│   └── taxitech/
+│       ├── bootstrap.py              # Contenedor de dependencias (AppContainer)
+│       ├── core/                     # Dominio puro (enums, exceptions, models, calculator)
+│       ├── services/                 # Casos de uso (TaximeterService, AuthService)
+│       ├── infrastructure/           # ConfigLoader, logger rotativo y repositorios
+│       │   └── repositories/         # base, memory_repo, file_repo, db_repo, user_repo
+│       └── interfaces/
+│           ├── cli/app.py            # Adaptador CLI interactivo (Fases 1-2)
+│           ├── gui/app.py            # Adaptador GUI táctil Tkinter (Fase 3)
+│           └── api/                  # Adaptador FastAPI + Frontend Web offline (Fase 4)
+│               ├── app.py            # Factory create_app() y montaje estático
+│               ├── dependencies.py   # Inyección y Bearer Auth
+│               ├── routes.py         # Endpoints /api/v1/*
+│               ├── schemas.py        # Contratos Pydantic v2
+│               └── static/           # index.html, styles.css, app.js (sin CDNs)
+├── tests/
+│   ├── conftest.py                   # Fixtures compartidas y FakeClock determinista
+│   ├── unit/                         # Pruebas unitarias de cálculo, servicio, auth, config
+│   └── integration/                  # Pruebas de repositorios, API REST, CLI y GUI
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── ARCHITECTURE.md
+├── Dockerfile                        # Build multi-stage sin root + HEALTHCHECK
+├── docker-compose.yml                # Stack PostgreSQL 16 + API/Web en 1 comando
+├── Makefile                          # Atajos multiplataforma
+├── pyproject.toml                    # Empaquetado PEP 621 y config pytest
+├── requirements.txt
+└── taximeter.py                      # Punto de entrada unificado (Fases 1 a 4)
+```
 
 ---
 
-## 🛠️ Restricciones Técnicas
+## ⚡ Inicio Rápido
 
-El lenguaje de desarrollo es **Python**. Más allá de eso, la elección de librerías, frameworks y herramientas queda en manos del equipo, que deberá justificar sus decisiones técnicas en la documentación del proyecto.
+### 1. Instalación local
 
-Se requiere control de versiones con **Git y GitHub** desde el inicio. La gestión de tareas debe ser visible en un tablero **GitHub Projects** con una columna por fase.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+### 2. Ejecutar cualquiera de las 4 fases
+
+| Fase | Comando directo | Con `Makefile` | Con `scripts/start.ps1` (Windows) |
+| :--- | :--- | :--- | :--- |
+| **Fase 1** — CLI en memoria (sin auth) | `python taximeter.py --phase 1` | `make phase1` | `.\scripts\start.ps1 -Mode phase1` |
+| **Fase 2** — CLI + JSON/CSV + Logs + Config | `python taximeter.py --phase 2` | `make phase2` | `.\scripts\start.ps1 -Mode phase2` |
+| **Fase 3** — GUI Tablet Tkinter + Argon2id | `python taximeter.py --phase 3` | `make phase3` | `.\scripts\start.ps1 -Mode phase3` |
+| **Fase 4** — API REST + Web Dashboard + SQL | `python taximeter.py --phase 4` | `make phase4` | `.\scripts\start.ps1 -Mode phase4` |
+
+En Fase 4, abre en tu navegador:
+- **Panel Cabina & Flota (Web UI):** `http://127.0.0.1:8000/`
+- **Documentación OpenAPI / Swagger:** `http://127.0.0.1:8000/docs`
+- **Healthcheck público:** `http://127.0.0.1:8000/api/v1/health`
+
+También puedes invocar interfaces con opciones personalizadas:
+
+```powershell
+python taximeter.py cli --storage file --no-auth
+python taximeter.py gui --storage sql
+python taximeter.py api --host 0.0.0.0 --port 8000 --storage sql
+```
 
 ---
 
-## 📦 Entregables por Fase
+## 🔐 Credenciales por Defecto y Variables de Entorno
 
-Cada fase debe entregarse con:
+Al iniciar por primera vez, `AuthService.ensure_default_users()` crea automáticamente dos cuentas protegidas con **Argon2id** (salt aleatorio; **nunca** se almacenan contraseñas en texto plano):
 
-1. Repositorio de GitHub con el código fuente del proyecto
-2. Demo en directo
-3. Enlace al tablero Kanban actualizado
+| Usuario | Contraseña inicial | Rol | Variable de entorno de override |
+| :--- | :--- | :--- | :--- |
+| `taxista` | `taxitech2025` | `DRIVER` | `TAXITECH_DEFAULT_PASSWORD` |
+| `admin` | `admin2025` | `ADMIN` | `TAXITECH_ADMIN_PASSWORD` |
+
+> [!WARNING]
+> En producción, define contraseñas robustas y una clave secreta aleatoria (`TAXITECH_SECRET_KEY`) mediante variables de entorno o un fichero `.env` (usa [`.env.example`](.env.example) como plantilla).
 
 ---
 
-## 📚 Recursos
+## 🌐 Endpoints API REST v1
 
-### Documentación oficial de Python
-- [`time` — Python stdlib](https://docs.python.org/3/library/time.html)
-- [`logging` — Python stdlib](https://docs.python.org/3/library/logging.html)
-- [`unittest` — Python stdlib](https://docs.python.org/3/library/unittest.html)
-- [`tkinter` — GUI básica](https://docs.python.org/3/library/tkinter.html)
+Todos los endpoints bajo `/api/v1/` salvo `health` y `auth/login` requieren cabecera `Authorization: Bearer <token>`.
 
-### Guías de referencia
-- [Real Python — OOP en Python](https://realpython.com/python3-object-oriented-programming/)
-- [Real Python — Testing](https://realpython.com/pytest-python-testing/)
-- [Real Python — Logging](https://realpython.com/python-logging/)
-- [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/) — formato de mensajes de commit
+| Método | Ruta | Auth | Descripción |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/v1/health` | Pública | Estado del servicio, almacenamiento activo, carrera en curso y tarifa vigente |
+| `POST` | `/api/v1/auth/login` | Pública | Autentica usuario/contraseña y emite token Bearer HMAC-SHA256 |
+| `POST` | `/api/v1/auth/change-password` | Bearer | Cambia la contraseña del usuario autenticado |
+| `GET` | `/api/v1/rides/current` | Bearer | Vista en vivo de la carrera activa (`RidePreview`) |
+| `POST` | `/api/v1/rides/start` | Bearer | Inicia carrera en estado `STOPPED` (`201`, o `409` si ya hay una activa) |
+| `PUT` | `/api/v1/rides/status` | Bearer | Cambia el estado entre `STOPPED` y `MOVING` |
+| `POST` | `/api/v1/rides/stop` | Bearer | Finaliza la carrera, calcula el total exacto y la persiste |
+| `POST` | `/api/v1/rides/finish` | Bearer | Alias de `POST /api/v1/rides/stop` |
+| `GET` | `/api/v1/rides/history` | Bearer | Histórico paginado (`target_date`, `limit`, `offset`) + resumen diario |
+| `GET` | `/api/v1/rides/history/export.csv` | Bearer | Descarga CSV RFC-4180 UTF-8 filtrable por `target_date` |
+| `GET` | `/api/v1/rides/summary` | Bearer | Cuadre de caja diario (`DailySummary`) |
+| `GET` | `/api/v1/rides/{ride_id}` | Bearer | Detalle de una carrera por su ID (`404` si no existe) |
+| `GET` | `/api/v1/config/fares` | Bearer | Consulta la configuración tarifaria activa |
+| `PUT` | `/api/v1/config/fares` | Bearer | Actualiza tarifas en vivo para las próximas carreras (`config/config.json`) |
 
-### Solución
-[Solución proyecto](https://github.com/Factoria-F5-madrid/stn-taximetro)
+---
+
+## ⚙️ Configuración Dinámica de Tarifas (`US-07`)
+
+Las tarifas vigentes de la Zona EMT Madrid se externalizan en [`config/config.json`](config/config.json):
+
+```json
+{
+  "stopped_rate": 0.02,
+  "moving_rate": 0.05,
+  "currency": "EUR",
+  "speed_threshold_kmh": 20.0
+}
+```
+
+- **Sin redeploy:** editar `config/config.json` (o usar `PUT /api/v1/config/fares`) aplica la nueva tarifa automáticamente a la **siguiente carrera**.
+- **Inmutabilidad de carreras en curso:** cada carrera toma una instantánea (*snapshot*) de su `Fare` al iniciar, garantizando consistencia de facturación ante cambios de tarifa en medio de un trayecto.
+
+---
+
+## 🐳 Despliegue de Producción en 1 Comando (Docker Compose)
+
+```bash
+cp .env.example .env   # Opcional: personaliza contraseñas y secretos
+docker compose up --build -d
+```
+
+Este comando levanta:
+- **`taxitech-db` (`postgres:16-alpine`)**: base de datos relacional con healthcheck `pg_isready` y volumen persistente `taxitech_pgdata`.
+- **`taxitech-app` (build multi-stage `python:3.12-slim`)**: API REST v1 + Dashboard Web ejecutándose bajo usuario no-root `taxitech`, con `HEALTHCHECK` HTTP y volúmenes persistentes `taxitech_data` (`/app/data`), `taxitech_logs` (`/app/logs`) y bind-mount `./config:/app/config` para cambios de tarifa en vivo.
+
+Comandos útiles:
+
+```bash
+docker compose ps
+docker compose logs -f
+docker compose down        # Detiene el stack conservando datos y logs
+```
+
+---
+
+## 🧪 Pruebas Automatizadas
+
+La suite de `pytest` utiliza un reloj monotónico simulado (`FakeClock`) para pruebas deterministas instantáneas sin `time.sleep()`:
+
+```powershell
+python -m pytest -v
+```
+
+Cubre:
+- Cálculo exacto con `Decimal` y redondeo `ROUND_HALF_UP` (tarifas EMT Madrid y casos límite).
+- Máquina de estados y encadenamiento de carreras en `TaximeterService`.
+- Hashing `Argon2id`, tokens HMAC-SHA256, cambio de contraseña y bloqueo por fuerza bruta.
+- `ConfigLoader` dinámico (con fallback ante JSON corrupto) y logging rotativo UTF-8.
+- Persistencia entre reinicios en memoria, JSON/CSV y SQLite/SQLAlchemy.
+- Endpoints REST v1 (códigos HTTP, autenticación `401`, exportación CSV, actualización de tarifas).
+- Flujos completos en `CLIApp` y `TaximeterGUI` (Tkinter).
+
+---
+
+## 🧠 Decisiones Técnicas y Conventional Commits
+
+| Área | Decisión | Justificación |
+| :--- | :--- | :--- |
+| **Medición temporal** | `time.monotonic()` | Inmune a saltos del reloj del sistema o ajustes NTP durante una carrera. |
+| **Precisión monetaria** | `Decimal` + `ROUND_HALF_UP` (`0.01`) | Elimina errores de punto flotante binario (`0.1 + 0.2`) en cobros legales. |
+| **Seguridad** | `Argon2id` + `HMAC-SHA256` | Estándar moderno resistente a GPU/ASIC con salt único; tokens firmados con expiración y `hmac.compare_digest`. |
+| **Persistencia** | Patrón Repositorio + SQLAlchemy 2.x | Permite evolucionar de memoria -> JSON/CSV -> SQLite -> PostgreSQL sin alterar el dominio. |
+| **Frontend Web** | HTML/CSS/JS nativo sin CDNs | Funciona al 100% offline dentro de la red LAN del vehículo. |
+| **Contenedores** | Multi-stage + usuario no-root | Imagen ligera, menor superficie de ataque, persistencia garantizada en volúmenes. |
+
+El repositorio sigue la convención [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/) (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `ci:`).
+
+---
+
+<div align="center">
+  <sub>TaxiTech Solutions S.L. — Proyecto <code>TTX-247</code> · Backend Squad</sub>
+</div>

@@ -1,0 +1,208 @@
+# 📘 Guía de Usuario y Despliegue — TaxiTech Solutions (`TTX-247`)
+
+Manual operativo unificado para **conductores**, **responsables de flota** e **ingenieros de operaciones/despliegue**.
+
+- Requisitos originales del cliente: [`docs/brifing.md`](brifing.md)
+- Arquitectura y decisiones técnicas: [`ARCHITECTURE.md`](../ARCHITECTURE.md)
+- Resumen ejecutivo y comandos rápidos: [`README.md`](../README.md)
+
+---
+
+## 1. Guía para Conductores
+
+El sistema permite trabajar desde tres interfaces según el dispositivo disponible en el taxi: **Terminal (CLI)**, **Tablet Windows/Escritorio (Tkinter)** o **Navegador Web móvil/tablet (Cabina Web)**.
+
+### 1.1 Acceso e inicio de sesión
+
+- Credenciales iniciales de conductor:
+  - **Usuario:** `taxista`
+  - **Contraseña:** `taxitech2025` *(o el valor configurado en `TAXITECH_DEFAULT_PASSWORD`)*
+- En **GUI Tkinter** y **Web Cockpit**, pulsa el botón **Bloquear** al ausentarte del vehículo para impedir manipulaciones por parte de pasajeros (`US-08`).
+
+### 1.2 Interfaz CLI (Fases 1 y 2)
+
+```powershell
+# Fase 1: prototipo rápido en memoria (sin contraseña)
+python taximeter.py --phase 1
+
+# Fase 2: persistencia en JSON/CSV + logs + configuración dinámica
+python taximeter.py --phase 2
+```
+
+Comandos disponibles (numéricos o por palabra, insensibles a mayúsculas):
+
+| Comando | Alias | Acción |
+| :--- | :--- | :--- |
+| `1` | `start`, `iniciar` | Inicia una nueva carrera en estado **PARADO** (`0.02 €/s`) |
+| `2` | `move`, `mover`, `marcha` | Cambia a estado **EN MOVIMIENTO** (`0.05 €/s`) |
+| `3` | `stop`, `parar`, `parado` | Cambia a estado **PARADO** (semáforo / atasco) |
+| `4` | `finish`, `fin`, `finalizar`, `cobrar` | Finaliza la carrera, muestra el recibo en euros (2 decimales) y deja el sistema listo para la siguiente carrera |
+| `5` | `history`, `historial` | Muestra las carreras finalizadas del día |
+| `6` | `summary`, `resumen`, `caja` | Muestra el cuadre de caja diario |
+| `7` | `fares`, `tarifas` | Muestra la tarifa activa y permite actualizarla en caliente |
+| `8` | `lock`, `bloquear` | Bloquea el terminal y exige re-autenticación |
+| `help` | `ayuda`, `?` | Muestra la ayuda contextual |
+| `0` | `exit`, `salir`, `quit` | Cierra la aplicación limpiamente |
+
+### 1.3 Interfaz Gráfica Tkinter para Tablet (Fase 3)
+
+```powershell
+python taximeter.py --phase 3
+```
+
+- Pantalla oscura de alto contraste con contador gigante en euros (`0.00 €`) actualizado en tiempo real sin bloquear la interfaz.
+- Botones táctiles grandes: **Iniciar Carrera**, **Parado / Semáforo**, **En Movimiento** y **Finalizar y Cobrar**.
+- Incluye acceso a **Historial y Caja** y botón de **Bloqueo** en la cabecera.
+
+### 1.4 Cabina Web en Tablet o Móvil (Fase 4)
+
+Con el servidor API/Web activo (local o en Docker), abre desde cualquier dispositivo en la red del vehículo:
+
+```text
+http://<IP_DEL_SERVIDOR>:8000/
+```
+
+- No requiere conexión a internet ni CDNs externos.
+- El contador visual se actualiza suavemente cada 250 ms y se sincroniza con el backend cada 1.5 s.
+- Al pulsar **Finalizar y Cobrar** se muestra la tarjeta de recibo con el desglose completo (tiempo parado, tiempo en movimiento, tarifa aplicada e importe final) y un botón de un toque para **Nueva Carrera**.
+
+---
+
+## 2. Guía para Responsables de Flota
+
+Accede a `http://<IP_DEL_SERVIDOR>:8000/` con la cuenta de administración:
+
+- **Usuario:** `admin`
+- **Contraseña:** `admin2025` *(o el valor configurado en `TAXITECH_ADMIN_PASSWORD`)*
+
+### 2.1 Cuadre de caja e histórico (`US-05`)
+
+En la pestaña **Flota & Cuadre de Caja**:
+1. Consulta los **KPIs del día**: recaudación total (€), carreras completadas, ticket medio (€) y reparto de tiempo (marcha vs parado).
+2. Filtra por fecha concreta con el selector de calendario y pulsa **Actualizar**.
+3. Pulsa **Exportar CSV** para descargar un archivo RFC-4180 UTF-8 (`taxitech_rides_<fecha|all>.csv`) listo para Excel o contabilidad.
+
+También disponible vía API REST:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:8000/api/v1/rides/history/export.csv?target_date=2025-06-15" \
+  -o taxitech_rides.csv
+```
+
+### 2.2 Actualización de tarifas en caliente (`US-07`)
+
+Existen dos vías sin necesidad de reiniciar ni redesplegar el sistema:
+
+1. **Desde el Panel Web (Flota):** edita `stopped_rate`, `moving_rate`, `currency` y `speed_threshold_kmh` y guarda. Invoca `PUT /api/v1/config/fares`.
+2. **Editando `config/config.json` directamente:**
+
+```json
+{
+  "stopped_rate": 0.02,
+  "moving_rate": 0.05,
+  "currency": "EUR",
+  "speed_threshold_kmh": 20.0
+}
+```
+
+> [!NOTE]
+> Las nuevas tarifas se aplican automáticamente a la **siguiente carrera**. Las carreras que ya estén en curso conservan la tarifa con la que comenzaron (*snapshot*) para garantizar coherencia en el cobro.
+
+### 2.3 Cambio de contraseña
+
+Desde el panel de seguridad del Web Dashboard (o mediante `POST /api/v1/auth/change-password`), cada usuario puede actualizar su contraseña en cualquier momento. La contraseña anterior queda invalidada de inmediato y el nuevo hash se guarda con **Argon2id**.
+
+---
+
+## 3. Guía para Ingenieros de Operaciones y Despliegue
+
+### 3.1 Variables de entorno
+
+Copia `.env.example` a `.env` y ajusta los valores para tu entorno:
+
+| Variable | Valor por defecto | Descripción |
+| :--- | :--- | :--- |
+| `TAXITECH_STORAGE` | `sql` | Backend de datos: `memory`, `file` o `sql` |
+| `DATABASE_URL` | `sqlite:///./data/taxitech.db` | URL SQLAlchemy (en Docker apunta a PostgreSQL 16) |
+| `POSTGRES_DB` | `taxitech` | Nombre de base de datos en Compose |
+| `POSTGRES_USER` | `taxitech` | Usuario PostgreSQL en Compose |
+| `POSTGRES_PASSWORD` | `taxitech_secret` | Contraseña PostgreSQL (cambiar en producción) |
+| `TAXITECH_CONFIG_PATH` | `config/config.json` | Ruta del archivo de tarifas dinámicas |
+| `TAXITECH_DATA_DIR` | `data` | Directorio para archivos JSON/CSV y SQLite |
+| `TAXITECH_LOG_DIR` | `logs` | Directorio de archivos de log rotativos |
+| `TAXITECH_DEFAULT_PASSWORD` | `taxitech2025` | Contraseña inicial de `taxista` |
+| `TAXITECH_ADMIN_PASSWORD` | `admin2025` | Contraseña inicial de `admin` |
+| `TAXITECH_SECRET_KEY` | *(clave dev)* | Secreto HMAC-SHA256 para firma de tokens (usar >= 32 bytes aleatorios en producción) |
+| `TAXITECH_HOST` | `0.0.0.0` | Interfaz de red de escucha |
+| `TAXITECH_PORT` | `8000` | Puerto HTTP expuesto |
+
+### 3.2 Despliegue con Docker Compose (1 comando)
+
+Requisitos: Docker Engine con plugin Docker Compose v2.
+
+```bash
+cp .env.example .env
+# Editar .env con contraseñas y TAXITECH_SECRET_KEY seguros
+docker compose up --build -d
+```
+
+Verificación rápida:
+
+```bash
+docker compose ps
+curl http://127.0.0.1:8000/api/v1/health
+docker compose logs -f taxitech-app
+```
+
+#### Volúmenes persistentes
+
+| Volumen / Mount | Ruta en contenedor | Contenido |
+| :--- | :--- | :--- |
+| `taxitech_pgdata` | `/var/lib/postgresql/data` | Base de datos PostgreSQL 16 |
+| `taxitech_data` | `/app/data` | Datos auxiliares (JSON/CSV/SQLite si se selecciona) |
+| `taxitech_logs` | `/app/logs` | Logs rotativos (`taxitech.log`) |
+| `./config` (bind mount) | `/app/config` | `config.json` y `logging.conf` editables sin rebuild |
+
+> [!TIP]
+> En servidores Linux, si el usuario desea actualizar tarifas desde el panel web escribiendo en `./config/config.json`, asegúrate de que el directorio `./config` en el host tenga permisos de escritura para el UID/GID `1000` (usuario `taxitech` dentro del contenedor).
+
+### 3.3 Logs y observabilidad (`US-06`)
+
+- En local: `logs/taxitech.log` (UTF-8 con rotación automática).
+- En Docker:
+
+```bash
+docker compose logs --tail=100 -f taxitech-app
+docker compose exec taxitech-app cat /app/logs/taxitech.log
+```
+
+Cada evento crítico queda registrado: arranque, inicio de carrera, transiciones `STOPPED`/`MOVING`, cierre e importe final, actualización de tarifas y errores de autenticación o configuración.
+
+### 3.4 Copias de seguridad (Backup / Restore)
+
+**PostgreSQL en Docker:**
+
+```bash
+# Backup
+docker compose exec -T db pg_dump -U taxitech taxitech > backup_taxitech_$(date +%Y%m%d).sql
+
+# Restore
+cat backup_taxitech_20250615.sql | docker compose exec -T db psql -U taxitech -d taxitech
+```
+
+**SQLite / JSON locales:**
+
+Copia de forma segura la carpeta `data/` y `config/config.json` con la aplicación detenida.
+
+### 3.5 Solución de problemas (Troubleshooting)
+
+| Síntoma | Causa probable | Solución |
+| :--- | :--- | :--- |
+| `401 Unauthorized` en API | Token ausente, caducado o `TAXITECH_SECRET_KEY` cambiada | Repite `POST /api/v1/auth/login` y envía `Authorization: Bearer <token>` |
+| Cuenta bloqueada temporalmente | Demasiados intentos de login fallidos | Espera el periodo de lockout o reinicia la sesión tras verificar credenciales |
+| `409 Conflict` al iniciar carrera | Ya hay una carrera abierta | Finaliza la carrera actual (`POST /api/v1/rides/stop`) o consulta `/api/v1/rides/current` |
+| Cambios en `config.json` no se reflejan | La carrera actual ya estaba iniciada o JSON inválido | Revisa sintaxis JSON y `logs/taxitech.log`; el cambio aplica a la **siguiente carrera** |
+| Caracteres raros en terminal Windows | Consola en `cp1252` | Ejecuta usando `scripts/start.ps1` o `taximeter.py` (reconfiguran UTF-8 automáticamente) |
+| Error de conexión a `db:5432` | PostgreSQL aún arrancando | Verifica `docker compose ps` y espera a que `taxitech-db` figure como `healthy` |
+| Puerto `8000` ocupado | Otro proceso usando el puerto | Ajusta `TAXITECH_PORT` en `.env` o pasa `--port 8080` |

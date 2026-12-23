@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taxitech-taximeter"
+version = "1.0.0"
+description = "Sistema de taxímetro digital y gestión de flota para TaxiTech Solutions (TTX-247)."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "TaxiTech Solutions — Backend Squad" },
+]
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.7.0",
+    "SQLAlchemy>=2.0.30",
+    "argon2-cffi>=23.1.0",
+    "psycopg2-binary>=2.9.9",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+]
+
+[project.scripts]
+taximeter = "taximeter:main"
+taximetro = "taximeter:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"

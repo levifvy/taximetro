@@ -1,0 +1,387 @@
+"""Definición de endpoints REST v1 para TaxiTech Solutions."""
+
+from __future__ import annotations
+
+import csv
+import io
+from datetime import date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+
+from taxitech.bootstrap import AppContainer
+from taxitech.core.enums import RideStatus
+from taxitech.core.exceptions import (
+    AuthenticationError,
+    InvalidFareConfigError,
+    InvalidStatusTransitionError,
+    NoActiveRideError,
+    RideAlreadyActiveError,
+)
+from taxitech.core.models import Ride, User
+from taxitech.services.auth import AuthService
+from taxitech.services.taximeter import TaximeterService
+
+from .dependencies import (
+    get_auth_service,
+    get_container,
+    get_current_user,
+    get_taximeter_service,
+)
+from .schemas import (
+    ChangePasswordRequest,
+    CurrentRideResponse,
+    DailySummaryResponse,
+    FareResponse,
+    FareUpdateRequest,
+    HealthResponse,
+    HistoryResponse,
+    LoginRequest,
+    LoginResponse,
+    MessageResponse,
+    RidePreviewResponse,
+    RideResponse,
+    RideStatusUpdateRequest,
+)
+
+router = APIRouter(prefix="/api/v1", tags=["TaxiTech v1"])
+
+_CSV_HEADERS = [
+    "ride_id",
+    "driver_username",
+    "status",
+    "start_time",
+    "end_time",
+    "stopped_seconds",
+    "moving_seconds",
+    "total_duration_seconds",
+    "stopped_rate",
+    "moving_rate",
+    "currency",
+    "total_cost",
+]
+
+
+def _rides_to_csv(rides: list[Ride]) -> str:
+    """Genera un documento CSV RFC-4180 codificado en UTF-8 para una lista de carreras."""
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(_CSV_HEADERS)
+    for ride in rides:
+        writer.writerow(
+            [
+                ride.ride_id,
+                ride.driver_username,
+                ride.status.value,
+                ride.start_time.isoformat() if ride.start_time else "",
+                ride.end_time.isoformat() if ride.end_time else "",
+                f"{ride.stopped_seconds:.2f}",
+                f"{ride.moving_seconds:.2f}",
+                f"{ride.total_duration_seconds:.2f}",
+                f"{ride.fare.stopped_rate:.4f}",
+                f"{ride.fare.moving_rate:.4f}",
+                ride.fare.currency,
+                f"{ride.total_cost:.2f}",
+            ]
+        )
+    return buffer.getvalue()
+
+
+def _find_ride_by_id(container: AppContainer, ride_id: str) -> Optional[Ride]:
+    """Busca una carrera por su identificador en el repositorio o carrera activa."""
+    repo = container.repository
+    getter = getattr(repo, "get_by_id", None)
+    if callable(getter):
+        found = getter(ride_id)
+        if found is not None:
+            return found
+
+    current = container.taximeter_service.current_ride
+    if current is not None and current.ride_id == ride_id:
+        return current
+
+    if not callable(getter):
+        for ride in container.taximeter_service.get_history(only_finished=False):
+            if ride.ride_id == ride_id:
+                return ride
+    return None
+
+
+@router.get("/health", response_model=HealthResponse, tags=["Sistema"])
+def health_check(
+    container: AppContainer = Depends(get_container),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> HealthResponse:
+    """Verifica el estado operativo del servicio sin requerir autenticación."""
+    fare = service.get_active_fare()
+    return HealthResponse(
+        status="ok",
+        service="taxitech-api",
+        version="1.0.0",
+        storage=container.storage,
+        active_ride=service.current_ride is not None,
+        fare=FareResponse(**fare.to_dict()),
+    )
+
+
+@router.post("/auth/login", response_model=LoginResponse, tags=["Autenticación"])
+def login(
+    payload: LoginRequest,
+    auth_service: AuthService = Depends(get_auth_service),
+) -> LoginResponse:
+    """Autentica al conductor o responsable y emite un token Bearer."""
+    try:
+        user = auth_service.authenticate(payload.username, payload.password)
+    except AuthenticationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc) or "Credenciales inválidas.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    token = auth_service.create_token(user)
+    return LoginResponse(
+        access_token=token,
+        token_type="bearer",
+        username=user.username,
+        role=user.role.value,
+        full_name=user.full_name,
+    )
+
+
+@router.post(
+    "/auth/change-password",
+    response_model=MessageResponse,
+    tags=["Autenticación"],
+)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> MessageResponse:
+    """Actualiza la contraseña del usuario autenticado."""
+    try:
+        auth_service.change_password(
+            username=current_user.username,
+            current_password=payload.current_password,
+            new_password=payload.new_password,
+        )
+    except AuthenticationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc) or "Contraseña actual incorrecta.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return MessageResponse(message="Contraseña actualizada correctamente.")
+
+
+@router.get("/rides/current", response_model=CurrentRideResponse, tags=["Carreras"])
+def get_current_ride(
+    _user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> CurrentRideResponse:
+    """Obtiene la vista en vivo de la carrera activa, si existe."""
+    preview = service.get_current_preview()
+    if preview is None:
+        return CurrentRideResponse(active=False, ride=None)
+    return CurrentRideResponse(active=True, ride=RidePreviewResponse(**preview.to_dict()))
+
+
+@router.post(
+    "/rides/start",
+    response_model=RidePreviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Carreras"],
+)
+def start_ride(
+    current_user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> RidePreviewResponse:
+    """Inicia una nueva carrera en estado STOPPED con la tarifa vigente."""
+    try:
+        service.start_ride(driver_username=current_user.username)
+    except RideAlreadyActiveError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc) or "Ya existe una carrera activa.",
+        ) from exc
+
+    preview = service.get_current_preview()
+    if preview is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="No se pudo obtener la vista previa de la carrera iniciada.",
+        )
+    return RidePreviewResponse(**preview.to_dict())
+
+
+@router.put("/rides/status", response_model=RidePreviewResponse, tags=["Carreras"])
+def update_ride_status(
+    payload: RideStatusUpdateRequest,
+    _user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> RidePreviewResponse:
+    """Cambia el estado de la carrera activa entre STOPPED y MOVING."""
+    try:
+        target_status = RideStatus(payload.status)
+        service.change_status(target_status)
+    except NoActiveRideError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc) or "No hay ninguna carrera activa.",
+        ) from exc
+    except (InvalidStatusTransitionError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc) or "Transición de estado no válida.",
+        ) from exc
+
+    preview = service.get_current_preview()
+    if preview is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No hay ninguna carrera activa.",
+        )
+    return RidePreviewResponse(**preview.to_dict())
+
+
+def _finish_active_ride(service: TaximeterService) -> RideResponse:
+    """Lógica común para finalizar la carrera activa."""
+    try:
+        finished = service.finish_ride()
+    except NoActiveRideError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc) or "No hay ninguna carrera activa para finalizar.",
+        ) from exc
+    return RideResponse(**finished.to_dict())
+
+
+@router.post("/rides/stop", response_model=RideResponse, tags=["Carreras"])
+def stop_ride(
+    _user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> RideResponse:
+    """Finaliza y guarda la carrera activa devolviendo el recibo completo."""
+    return _finish_active_ride(service)
+
+
+@router.post("/rides/finish", response_model=RideResponse, tags=["Carreras"])
+def finish_ride(
+    _user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> RideResponse:
+    """Alias de /rides/stop para finalizar la carrera activa."""
+    return _finish_active_ride(service)
+
+
+@router.get("/rides/history", response_model=HistoryResponse, tags=["Historial"])
+def get_ride_history(
+    target_date: Optional[date] = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    _user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> HistoryResponse:
+    """Lista las carreras finalizadas junto con el cuadre diario."""
+    rides = service.get_history(
+        target_date=target_date,
+        only_finished=True,
+        limit=limit,
+        offset=offset,
+    )
+    summary = service.get_daily_summary(target_date=target_date)
+    return HistoryResponse(
+        items=[RideResponse(**ride.to_dict()) for ride in rides],
+        count=len(rides),
+        summary=DailySummaryResponse(**summary.to_dict()),
+    )
+
+
+@router.get("/rides/history/export.csv", tags=["Historial"])
+def export_ride_history_csv(
+    target_date: Optional[date] = Query(default=None),
+    _user: User = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> Response:
+    """Exporta el historial de carreras en formato CSV RFC-4180 (UTF-8)."""
+    exporter = getattr(container.repository, "export_csv", None)
+    if callable(exporter):
+        csv_content = exporter(target_date=target_date)
+    else:
+        rides = service.get_history(target_date=target_date, only_finished=True)
+        csv_content = _rides_to_csv(rides)
+
+    suffix = target_date.isoformat() if target_date is not None else "all"
+    filename = f"taxitech_rides_{suffix}.csv"
+    return Response(
+        content=csv_content.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/rides/summary", response_model=DailySummaryResponse, tags=["Historial"])
+def get_daily_summary(
+    target_date: Optional[date] = Query(default=None),
+    _user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> DailySummaryResponse:
+    """Devuelve el resumen diario (cuadre de caja) para la fecha indicada."""
+    summary = service.get_daily_summary(target_date=target_date)
+    return DailySummaryResponse(**summary.to_dict())
+
+
+@router.get("/rides/{ride_id}", response_model=RideResponse, tags=["Historial"])
+def get_ride_detail(
+    ride_id: str,
+    _user: User = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+) -> RideResponse:
+    """Obtiene el detalle de una carrera concreta por su identificador."""
+    ride = _find_ride_by_id(container, ride_id)
+    if ride is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No se encontró la carrera '{ride_id}'.",
+        )
+    return RideResponse(**ride.to_dict())
+
+
+@router.get("/config/fares", response_model=FareResponse, tags=["Configuración"])
+def get_fare_config(
+    _user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> FareResponse:
+    """Consulta la configuración tarifaria activa."""
+    fare = service.get_active_fare()
+    return FareResponse(**fare.to_dict())
+
+
+@router.put("/config/fares", response_model=FareResponse, tags=["Configuración"])
+def update_fare_config(
+    payload: FareUpdateRequest,
+    _user: User = Depends(get_current_user),
+    service: TaximeterService = Depends(get_taximeter_service),
+) -> FareResponse:
+    """Actualiza las tarifas para las próximas carreras sin reiniciar el servicio."""
+    try:
+        updated_fare = service.update_fare_config(
+            stopped_rate=payload.stopped_rate,
+            moving_rate=payload.moving_rate,
+            currency=payload.currency,
+            speed_threshold_kmh=payload.speed_threshold_kmh,
+        )
+    except (InvalidFareConfigError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc) or "Configuración tarifaria inválida.",
+        ) from exc
+
+    return FareResponse(**updated_fare.to_dict())

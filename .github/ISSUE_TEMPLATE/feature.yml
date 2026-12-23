@@ -1,0 +1,64 @@
+name: "✨ Nueva Historia / Funcionalidad (TTX-247)"
+description: "Propón una mejora o nueva historia de usuario para TaxiTech Solutions."
+title: "[FEAT]: "
+labels: ["enhancement", "TTX-247"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por contribuir a **TaxiTech Solutions (`TTX-247`)**.
+        Por favor, completa los campos siguiendo los criterios de las fases del proyecto.
+
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Fase del Proyecto
+      description: ¿En qué fase encaja esta funcionalidad?
+      options:
+        - "🟢 Fase 1 — MVP Funcional (CLI)"
+        - "🟡 Fase 2 — Observabilidad y Persistencia"
+        - "🟠 Fase 3 — Arquitectura, Seguridad y GUI Tablet"
+        - "🔴 Fase 4 — Producción, API REST, Web y Docker"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Prioridad MoSCoW
+      options:
+        - "Must"
+        - "Should"
+        - "Could"
+        - "Won't"
+    validations:
+      required: true
+
+  - type: textarea
+    id: user-story
+    attributes:
+      label: Historia de Usuario
+      description: Describe la necesidad desde el punto de vista del rol.
+      placeholder: "Como <taxista / responsable de flota / técnico>, quiero <acción> para <beneficio>."
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Criterios de Aceptación
+      description: Lista verificable de condiciones para dar la tarea por terminada.
+      placeholder: |
+        - [ ] Lógica de dominio desacoplada en `src/taxitech/`
+        - [ ] Eventos relevantes registrados en log estructurado
+        - [ ] Tests unitarios/integración en `tests/` pasando con `pytest`
+    validations:
+      required: true
+
+  - type: textarea
+    id: technical-notes
+    attributes:
+      label: Notas Técnicas y Riesgos
+      description: Impacto en API REST v1, esquema SQL, `config/config.json` o `docker-compose.yml`.
+    validations:
+      required: false

@@ -1,4 +1,37 @@
+# Entorno de IDE
 .idea/
+.vscode/
+
+# Bytecode y cachés de Python
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Entornos virtuales
+.venv/
+venv/
+ENV/
+
+# Testing y cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Configuración sensible y secretos locales
+.env
+.env.local
+
+# Datos persistentes y logs en tiempo de ejecución
+data/
+logs/
+*.db
+*.sqlite3
+*.sqlite
+*.log
+
+# Archivos del sistema operativo
 .DS_Store
+Thumbs.db

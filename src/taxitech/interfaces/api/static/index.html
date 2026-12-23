@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
+  <title>TaxiTech Solutions · Cabina y Flota (TTX-247)</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Fondo ambiental sutil -->
+  <div class="ambient-glow ambient-glow--top" aria-hidden="true"></div>
+  <div class="ambient-glow ambient-glow--bottom" aria-hidden="true"></div>
+
+  <!-- Overlay de Autenticación -->
+  <div id="login-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="login-title">
+    <div class="login-card glass-card">
+      <div class="brand-lockup brand-lockup--center">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 17H3v-5l2-5h14l2 5v5h-2" />
+            <path d="M9 7V4h6v3" />
+            <circle cx="7.5" cy="17.5" r="2.5" />
+            <circle cx="16.5" cy="17.5" r="2.5" />
+            <path d="M10 17h4" />
+          </svg>
+        </div>
+        <div>
+          <h1 id="login-title" class="brand-title">TaxiTech</h1>
+          <p class="brand-subtitle">TTX-247 · Terminal Digital de Taxímetro</p>
+        </div>
+      </div>
+
+      <p class="login-intro">Identifíquese para acceder a la cabina de cobro y al panel de flota.</p>
+
+      <div id="login-error" class="alert-banner alert-banner--error hidden" role="alert"></div>
+
+      <form id="login-form" class="form-stack" autocomplete="off">
+        <label class="field">
+          <span class="field-label">Usuario</span>
+          <input
+            id="login-username"
+            name="username"
+            type="text"
+            class="input-control"
+            placeholder="taxista"
+            required
+            autocomplete="username"
+          />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Contraseña</span>
+          <input
+            id="login-password"
+            name="password"
+            type="password"
+            class="input-control"
+            placeholder="••••••••••"
+            required
+            autocomplete="current-password"
+          />
+        </label>
+
+        <button id="login-submit" type="submit" class="btn btn--primary btn--lg btn--full">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+          </svg>
+          <span>Desbloquear Terminal</span>
+        </button>
+      </form>
+
+      <div class="demo-hint">
+        <span class="demo-hint__label">Acceso demo:</span>
+        <code>taxista / taxitech2025</code>
+        <span class="demo-hint__sep">·</span>
+        <code>admin / admin2025</code>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aplicación Principal -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Barra Superior -->
+    <header class="topbar glass-card">
+      <div class="topbar__left">
+        <div class="brand-lockup">
+          <div class="brand-badge brand-badge--sm" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 17H3v-5l2-5h14l2 5v5h-2" />
+              <path d="M9 7V4h6v3" />
+              <circle cx="7.5" cy="17.5" r="2.5" />
+              <circle cx="16.5" cy="17.5" r="2.5" />
+              <path d="M10 17h4" />
+            </svg>
+          </div>
+          <div>
+            <span class="topbar__title">TaxiTech</span>
+            <span class="topbar__meta" id="system-storage-label">TTX-247 · Listo</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="tab-nav" aria-label="Vistas principales">
+        <button id="tab-cabina" type="button" class="tab-btn is-active" data-view="cabina">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          <span>Cabina</span>
+        </button>
+        <button id="tab-flota" type="button" class="tab-btn" data-view="flota">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18" />
+            <path d="M7 15l4-4 3 3 5-6" />
+          </svg>
+          <span>Flota &amp; Caja</span>
+        </button>
+      </nav>
+
+      <div class="topbar__right">
+        <div class="health-pill" title="Estado de conexión con la API">
+          <span id="health-dot" class="health-dot"></span>
+          <span id="health-text">En línea</span>
+        </div>
+
+        <div class="user-pill">
+          <span id="user-name-label" class="user-pill__name">taxista</span>
+          <span id="user-role-label" class="user-pill__role">DRIVER</span>
+        </div>
+
+        <button id="open-password-btn" type="button" class="icon-btn" title="Cambiar contraseña" aria-label="Cambiar contraseña">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="7.5" cy="15.5" r="4.5" />
+            <path d="M21 2l-9.6 9.6" />
+            <path d="M15.5 7.5l3 3" />
+          </svg>
+        </button>
+
+        <button id="logout-btn" type="button" class="btn btn--danger-outline btn--sm" title="Bloquear terminal y cerrar sesión">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <span>Bloquear</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="main-content">
+      <!-- VISTA CABINA -->
+      <section id="view-cabina" class="view-section">
+        <div class="cabina-grid">
+          <!-- Panel Principal del Taxímetro -->
+          <article id="meter-panel" class="glass-card meter-panel" data-status="IDLE">
+            <div class="meter-panel__header">
+              <div id="status-pill" class="status-pill status-pill--idle">
+                <span class="status-dot"></span>
+                <span id="status-pill-text">LIBRE</span>
+              </div>
+              <div class="meter-meta">
+                <span id="clock-display" class="mono">--:--:--</span>
+                <span class="meta-sep">·</span>
+                <span id="ride-id-display" class="mono ride-id-tag">Sin carrera activa</span>
+              </div>
+            </div>
+
+            <div class="meter-display">
+              <div class="meter-label">IMPORTE ACTUAL</div>
+              <div id="fare-display" class="fare-display mono" aria-live="polite">
+                0.00 <span id="fare-currency" class="fare-currency">€</span>
+              </div>
+              <div id="rate-breakdown-line" class="rate-breakdown mono">
+                Parado: <span id="cost-stopped">0.00 €</span>
+                <span class="meta-sep">·</span>
+                Marcha: <span id="cost-moving">0.00 €</span>
+                <span class="meta-sep">·</span>
+                Umbral: <span id="speed-threshold-label">20 km/h</span>
+              </div>
+            </div>
+
+            <!-- Contadores Divididos -->
+            <div class="metrics-row">
+              <div class="metric-tile metric-tile--amber">
+                <span class="metric-tile__label">Tiempo Parado</span>
+                <span id="time-stopped" class="metric-tile__value mono">00:00</span>
+                <span id="rate-stopped-hint" class="metric-tile__sub mono">0.02 €/s</span>
+              </div>
+              <div class="metric-tile metric-tile--emerald">
+                <span class="metric-tile__label">Tiempo en Marcha</span>
+                <span id="time-moving" class="metric-tile__value mono">00:00</span>
+                <span id="rate-moving-hint" class="metric-tile__sub mono">0.05 €/s</span>
+              </div>
+              <div class="metric-tile metric-tile--cyan">
+                <span class="metric-tile__label">Duración Total</span>
+                <span id="time-total" class="metric-tile__value mono">00:00</span>
+                <span id="driver-active-label" class="metric-tile__sub">Conductor: taxista</span>
+              </div>
+              <div class="metric-tile">
+                <span class="metric-tile__label">Tarifa Aplicada</span>
+                <span id="current-rate-display" class="metric-tile__value mono">0.00 €/s</span>
+                <span id="sync-status-label" class="metric-tile__sub">Sync en espera</span>
+              </div>
+            </div>
+
+            <!-- Botonera Táctil -->
+            <div class="controls-grid">
+              <button id="btn-start" type="button" class="touch-btn touch-btn--start">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                <span>Iniciar Carrera</span>
+                <small>Atajo: I</small>
+              </button>
+
+              <button id="btn-stopped" type="button" class="touch-btn touch-btn--stopped" disabled>
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="5" width="4" height="14" rx="1" />
+                  <rect x="14" y="5" width="4" height="14" rx="1" />
+                </svg>
+                <span>Parado / Semáforo</span>
+                <small>Atajo: P</small>
+              </button>
+
+              <button id="btn-moving" type="button" class="touch-btn touch-btn--moving" disabled>
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M13 5l7 7-7 7" />
+                  <path d="M5 5l7 7-7 7" />
+                </svg>
+                <span>En Movimiento</span>
+                <small>Atajo: M</small>
+              </button>
+
+              <button id="btn-finish" type="button" class="touch-btn touch-btn--finish" disabled>
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
+                <span>Finalizar y Cobrar</span>
+                <small>Atajo: F</small>
+              </button>
+            </div>
+          </article>
+
+          <!-- Panel de Recibo / Resumen Rápido -->
+          <aside id="receipt-card" class="glass-card receipt-panel hidden" aria-live="polite">
+            <div class="receipt-panel__header">
+              <div class="receipt-badge">RECIBO EMITIDO</div>
+              <span id="receipt-ride-id" class="mono muted">--</span>
+            </div>
+
+            <div class="receipt-total mono" id="receipt-total">0.00 €</div>
+
+            <dl class="receipt-details">
+              <div class="receipt-row">
+                <dt>Conductor</dt>
+                <dd id="receipt-driver">--</dd>
+              </div>
+              <div class="receipt-row">
+                <dt>Inicio</dt>
+                <dd id="receipt-start" class="mono">--</dd>
+              </div>
+              <div class="receipt-row">
+                <dt>Fin</dt>
+                <dd id="receipt-end" class="mono">--</dd>
+              </div>
+              <div class="receipt-row">
+                <dt>Tiempo Parado</dt>
+                <dd id="receipt-stopped" class="mono">--</dd>
+              </div>
+              <div class="receipt-row">
+                <dt>Tiempo en Marcha</dt>
+                <dd id="receipt-moving" class="mono">--</dd>
+              </div>
+              <div class="receipt-row">
+                <dt>Duración Total</dt>
+                <dd id="receipt-duration" class="mono">--</dd>
+              </div>
+              <div class="receipt-row">
+                <dt>Tarifa Aplicada</dt>
+                <dd id="receipt-fare" class="mono">--</dd>
+              </div>
+            </dl>
+
+            <button id="btn-new-ride" type="button" class="btn btn--primary btn--lg btn--full">
+              Nueva Carrera
+            </button>
+          </aside>
+
+          <!-- Resumen rápido lateral cuando no hay recibo -->
+          <aside id="cabina-side-info" class="glass-card side-summary">
+            <h2 class="card-title">Estado de Turno</h2>
+            <p class="muted small-copy">Datos sincronizados del cuadre diario.</p>
+
+            <div class="mini-kpi-list">
+              <div class="mini-kpi">
+                <span class="mini-kpi__label">Recaudación hoy</span>
+                <strong id="mini-revenue" class="mono mini-kpi__value">0.00 €</strong>
+              </div>
+              <div class="mini-kpi">
+                <span class="mini-kpi__label">Carreras hoy</span>
+                <strong id="mini-rides" class="mono mini-kpi__value">0</strong>
+              </div>
+              <div class="mini-kpi">
+                <span class="mini-kpi__label">Ticket medio</span>
+                <strong id="mini-avg" class="mono mini-kpi__value">0.00 €</strong>
+              </div>
+            </div>
+
+            <div class="tariff-snapshot">
+              <h3 class="tariff-snapshot__title">Tarifa Vigente (EMT Madrid)</h3>
+              <div class="tariff-snapshot__row">
+                <span>Parado</span>
+                <strong id="snap-stopped" class="mono">0.02 €/s</strong>
+              </div>
+              <div class="tariff-snapshot__row">
+                <span>En Movimiento</span>
+                <strong id="snap-moving" class="mono">0.05 €/s</strong>
+              </div>
+              <div class="tariff-snapshot__row">
+                <span>Umbral velocidad</span>
+                <strong id="snap-threshold" class="mono">20 km/h</strong>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VISTA FLOTA & CUADRE DE CAJA -->
+      <section id="view-flota" class="view-section hidden">
+        <!-- KPIs -->
+        <div class="kpi-grid">
+          <article class="glass-card kpi-card kpi-card--emerald">
+            <span class="kpi-card__label">Recaudación del Día</span>
+            <strong id="kpi-revenue" class="kpi-card__value mono">0.00 €</strong>
+            <span id="kpi-date-caption" class="kpi-card__sub">Fecha: hoy</span>
+          </article>
+
+          <article class="glass-card kpi-card kpi-card--cyan">
+            <span class="kpi-card__label">Carreras Completadas</span>
+            <strong id="kpi-rides" class="kpi-card__value mono">0</strong>
+            <span class="kpi-card__sub">Finalizadas con recibo</span>
+          </article>
+
+          <article class="glass-card kpi-card kpi-card--amber">
+            <span class="kpi-card__label">Ticket Medio</span>
+            <strong id="kpi-avg" class="kpi-card__value mono">0.00 €</strong>
+            <span class="kpi-card__sub">Media por carrera</span>
+          </article>
+
+          <article class="glass-card kpi-card">
+            <span class="kpi-card__label">Tiempo Total (Marcha / Parado)</span>
+            <strong id="kpi-total-time" class="kpi-card__value mono">00:00</strong>
+            <span id="kpi-split-time" class="kpi-card__sub mono">M: 00:00 · P: 00:00</span>
+          </article>
+        </div>
+
+        <div class="fleet-grid">
+          <!-- Historial de Carreras -->
+          <article class="glass-card table-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Historial de Carreras &amp; Cuadre</h2>
+                <p class="muted small-copy">Registros consolidados con tarifas aplicadas en el instante de cobro.</p>
+              </div>
+              <div class="toolbar">
+                <input id="history-date" type="date" class="input-control input-control--sm" aria-label="Filtrar por fecha" />
+                <button id="btn-date-today" type="button" class="btn btn--ghost btn--sm">Hoy</button>
+                <button id="btn-refresh-history" type="button" class="btn btn--ghost btn--sm">Actualizar</button>
+                <button id="btn-export-csv" type="button" class="btn btn--cyan btn--sm">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Exportar CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Inicio</th>
+                    <th>Conductor</th>
+                    <th>Parado</th>
+                    <th>Marcha</th>
+                    <th>Total</th>
+                    <th class="align-right">Importe</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody">
+                  <tr>
+                    <td colspan="7" class="empty-cell">No hay carreras registradas para la fecha seleccionada.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- Configuración Dinámica de Tarifas -->
+          <article class="glass-card config-card">
+            <div class="card-header card-header--stacked">
+              <h2 class="card-title">Configuración de Tarifas en Vivo</h2>
+              <p class="muted small-copy">
+                Valores base EMT Madrid. Los cambios se aplican a las siguientes carreras sin reiniciar el servidor.
+              </p>
+            </div>
+
+            <form id="fare-form" class="form-stack">
+              <label class="field">
+                <span class="field-label">Tarifa Parado (€/s)</span>
+                <input id="cfg-stopped-rate" type="number" step="0.001" min="0.001" class="input-control mono" required />
+              </label>
+
+              <label class="field">
+                <span class="field-label">Tarifa en Movimiento (€/s)</span>
+                <input id="cfg-moving-rate" type="number" step="0.001" min="0.001" class="input-control mono" required />
+              </label>
+
+              <div class="field-row">
+                <label class="field">
+                  <span class="field-label">Moneda</span>
+                  <input id="cfg-currency" type="text" maxlength="10" class="input-control mono" required />
+                </label>
+
+                <label class="field">
+                  <span class="field-label">Umbral (km/h)</span>
+                  <input id="cfg-threshold" type="number" step="0.5" min="0" class="input-control mono" required />
+                </label>
+              </div>
+
+              <div class="config-actions">
+                <button id="btn-save-fares" type="submit" class="btn btn--primary btn--full">
+                  Guardar Tarifas
+                </button>
+                <button id="btn-reset-emt" type="button" class="btn btn--ghost btn--full">
+                  Restaurar EMT Madrid (0.02 / 0.05)
+                </button>
+              </div>
+            </form>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Cambio de Contraseña -->
+  <div id="password-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
+    <div class="modal-card glass-card">
+      <div class="card-header">
+        <h2 id="password-modal-title" class="card-title">Cambiar Contraseña</h2>
+        <button id="close-password-btn" type="button" class="icon-btn" aria-label="Cerrar modal">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="password-error" class="alert-banner alert-banner--error hidden" role="alert"></div>
+
+      <form id="password-form" class="form-stack" autocomplete="off">
+        <label class="field">
+          <span class="field-label">Contraseña actual</span>
+          <input id="pw-current" type="password" class="input-control" required />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Nueva contraseña</span>
+          <input id="pw-new" type="password" class="input-control" minlength="6" required />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Confirmar nueva contraseña</span>
+          <input id="pw-confirm" type="password" class="input-control" minlength="6" required />
+        </label>
+
+        <div class="modal-actions">
+          <button id="cancel-password-btn" type="button" class="btn btn--ghost">Cancelar</button>
+          <button id="submit-password-btn" type="submit" class="btn btn--primary">Actualizar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Contenedor de notificaciones Toast -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
