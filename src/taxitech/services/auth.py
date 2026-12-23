@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -20,13 +21,14 @@ except ImportError:
     InvalidHashError = VerificationError = VerifyMismatchError = Exception  # type: ignore[assignment,misc]
 
 from taxitech.core.enums import UserRole
-from taxitech.core.exceptions import AuthenticationError
+from taxitech.core.exceptions import AuthenticationError, UserAlreadyExistsError
 from taxitech.core.models import User
 from taxitech.infrastructure.logger import get_logger
 from taxitech.infrastructure.repositories.user_repo import UserRepository
 
 MIN_PASSWORD_LENGTH = 6
 PBKDF2_FALLBACK_ITERATIONS = 600_000
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -123,13 +125,19 @@ class AuthService:
         self._logger = get_logger("taxitech.auth")
 
     def ensure_default_users(self) -> None:
-        """Seed default driver and admin accounts if absent (hashes only)."""
+        """Seed default driver, passenger, and admin accounts if absent (hashes only)."""
         defaults = [
             (
                 "taxista",
                 os.getenv("TAXITECH_DEFAULT_PASSWORD") or "taxitech2025",
                 UserRole.DRIVER,
                 "Conductor TaxiTech",
+            ),
+            (
+                "pasajero",
+                os.getenv("TAXITECH_PASSENGER_PASSWORD") or "pasajero2025",
+                UserRole.PASSENGER,
+                "Pasajero Móvil TaxiTech",
             ),
             (
                 "admin",
@@ -148,6 +156,55 @@ class AuthService:
                 )
                 self.user_repository.save(user)
                 self._logger.info("Usuario por defecto creado: %s (%s)", username, role.value)
+
+    def list_users(self) -> list[User]:
+        """Return all persisted user accounts ordered by username."""
+        return self.user_repository.list_all()
+
+    def create_user(
+        self,
+        username: str,
+        password: str,
+        role: UserRole | str = UserRole.DRIVER,
+        full_name: str = "",
+    ) -> User:
+        """Validate, hash, and persist a new user account."""
+        clean_username = (username or "").strip() if isinstance(username, str) else ""
+        if len(clean_username) < 2 or _USERNAME_RE.fullmatch(clean_username) is None:
+            raise ValueError(
+                "Nombre de usuario inválido. Mínimo 2 caracteres (letras, números, '_', '.', '-')."
+            )
+        if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
+            raise ValueError(
+                f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres."
+            )
+        try:
+            resolved_role = (
+                role if isinstance(role, UserRole) else UserRole(str(role).strip().upper())
+            )
+        except ValueError as exc:
+            raise ValueError(
+                f"Rol inválido: {role!r}. Use DRIVER, PASSENGER o ADMIN."
+            ) from exc
+
+        with self._lock:
+            if self.user_repository.get_by_username(clean_username) is not None:
+                raise UserAlreadyExistsError(f"El usuario '{clean_username}' ya existe.")
+
+            clean_name = (full_name or "").strip() if isinstance(full_name, str) else ""
+            user = User(
+                username=clean_username,
+                password_hash=self._hasher.hash_password(password),
+                role=resolved_role,
+                full_name=clean_name or clean_username,
+            )
+            self.user_repository.save(user)
+            self._logger.info(
+                "Nuevo usuario creado: %s (%s)",
+                user.username,
+                user.role.value,
+            )
+            return user
 
     def authenticate(self, username: str, password: str) -> User:
         """Authenticate a user by username and password with brute-force lockout protection."""

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 
 from taxitech.bootstrap import AppContainer
-from taxitech.core.enums import PaymentMethod, RideStatus
+from taxitech.core.enums import PaymentMethod, RideStatus, UserRole
 from taxitech.core.exceptions import (
     AuthenticationError,
     InvalidFareConfigError,
@@ -21,6 +21,7 @@ from taxitech.core.exceptions import (
     RideAlreadyActiveError,
     RideAlreadyPaidError,
     RideNotFoundError,
+    UserAlreadyExistsError,
 )
 from taxitech.core.models import Ride, User
 from taxitech.infrastructure.repositories.base import format_rides_csv
@@ -34,9 +35,11 @@ from .dependencies import (
     get_current_user,
     get_payment_service,
     get_taximeter_service,
+    require_roles,
 )
 from .schemas import (
     ChangePasswordRequest,
+    CreateUserRequest,
     CurrentRideResponse,
     DailySummaryResponse,
     FareResponse,
@@ -53,9 +56,21 @@ from .schemas import (
     RidePreviewResponse,
     RideResponse,
     RideStatusUpdateRequest,
+    UserListResponse,
+    UserPublicResponse,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["TaxiTech v1"])
+
+
+def _to_public_user(user: User) -> UserPublicResponse:
+    """Proyecta únicamente campos públicos del usuario (sin hash)."""
+    return UserPublicResponse(
+        username=user.username,
+        role=user.role.value,
+        full_name=user.full_name,
+        created_at=user.created_at.isoformat() if user.created_at else None,
+    )
 
 
 def _find_ride_by_id(container: AppContainer, ride_id: str) -> Optional[Ride]:
@@ -100,7 +115,7 @@ def login(
     payload: LoginRequest,
     auth_service: AuthService = Depends(get_auth_service),
 ) -> LoginResponse:
-    """Autentica al conductor o responsable y emite un token Bearer."""
+    """Autentica al conductor, pasajero o administrador y emite un token Bearer."""
     try:
         user = auth_service.authenticate(payload.username, payload.password)
     except AuthenticationError as exc:
@@ -170,7 +185,7 @@ def get_current_ride(
     tags=["Carreras"],
 )
 def start_ride(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles(UserRole.DRIVER, UserRole.ADMIN)),
     service: TaximeterService = Depends(get_taximeter_service),
 ) -> RidePreviewResponse:
     """Inicia una nueva carrera en estado STOPPED con la tarifa vigente."""
@@ -194,7 +209,7 @@ def start_ride(
 @router.put("/rides/status", response_model=RidePreviewResponse, tags=["Carreras"])
 def update_ride_status(
     payload: RideStatusUpdateRequest,
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(require_roles(UserRole.DRIVER, UserRole.ADMIN)),
     service: TaximeterService = Depends(get_taximeter_service),
 ) -> RidePreviewResponse:
     """Cambia el estado de la carrera activa entre STOPPED y MOVING."""
@@ -235,7 +250,7 @@ def _finish_active_ride(service: TaximeterService) -> RideResponse:
 
 @router.post("/rides/stop", response_model=RideResponse, tags=["Carreras"])
 def stop_ride(
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(require_roles(UserRole.DRIVER, UserRole.ADMIN)),
     service: TaximeterService = Depends(get_taximeter_service),
 ) -> RideResponse:
     """Finaliza y guarda la carrera activa devolviendo el recibo completo."""
@@ -244,7 +259,7 @@ def stop_ride(
 
 @router.post("/rides/finish", response_model=RideResponse, tags=["Carreras"])
 def finish_ride(
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(require_roles(UserRole.DRIVER, UserRole.ADMIN)),
     service: TaximeterService = Depends(get_taximeter_service),
 ) -> RideResponse:
     """Alias de /rides/stop para finalizar la carrera activa."""
@@ -277,7 +292,7 @@ def get_ride_history(
 @router.get("/rides/history/export.csv", tags=["Historial"])
 def export_ride_history_csv(
     target_date: Optional[date] = Query(default=None),
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(require_roles(UserRole.DRIVER, UserRole.ADMIN)),
     service: TaximeterService = Depends(get_taximeter_service),
 ) -> Response:
     """Exporta el historial de carreras en formato CSV RFC-4180 (UTF-8) unificado."""
@@ -427,7 +442,7 @@ def get_fare_config(
 @router.put("/config/fares", response_model=FareResponse, tags=["Configuración"])
 def update_fare_config(
     payload: FareUpdateRequest,
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(require_roles(UserRole.ADMIN)),
     service: TaximeterService = Depends(get_taximeter_service),
 ) -> FareResponse:
     """Actualiza las tarifas para las próximas carreras sin reiniciar el servicio."""
@@ -445,3 +460,47 @@ def update_fare_config(
         ) from exc
 
     return FareResponse(**updated_fare.to_dict())
+
+
+@router.get("/admin/users", response_model=UserListResponse, tags=["Administración"])
+def list_admin_users(
+    _admin: User = Depends(require_roles(UserRole.ADMIN)),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> UserListResponse:
+    """Lista las cuentas registradas sin exponer hashes ni contraseñas."""
+    users = auth_service.list_users()
+    public_items = [_to_public_user(user) for user in users]
+    return UserListResponse(items=public_items, count=len(public_items))
+
+
+@router.post(
+    "/admin/users",
+    response_model=UserPublicResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Administración"],
+)
+def create_admin_user(
+    payload: CreateUserRequest,
+    _admin: User = Depends(require_roles(UserRole.ADMIN)),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> UserPublicResponse:
+    """Crea un nuevo usuario con el rol especificado (solo ADMIN)."""
+    try:
+        created = auth_service.create_user(
+            username=payload.username,
+            password=payload.password,
+            role=UserRole(payload.role),
+            full_name=payload.full_name,
+        )
+    except UserAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc) or f"El usuario '{payload.username}' ya existe.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc) or "Datos de usuario inválidos.",
+        ) from exc
+
+    return _to_public_user(created)

@@ -74,6 +74,40 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=1, max_length=256)
 
 
+class UserPublicResponse(BaseModel):
+    """Representación pública de un usuario sin exponer credenciales ni hashes."""
+
+    username: str
+    role: str
+    full_name: str
+    created_at: Optional[str] = None
+
+
+class UserListResponse(BaseModel):
+    """Listado de usuarios registrados para el panel de administración."""
+
+    items: list[UserPublicResponse]
+    count: int
+
+
+class CreateUserRequest(BaseModel):
+    """Solicitud de alta de usuario desde el panel de administración."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    username: str = Field(..., min_length=2, max_length=64)
+    password: str = Field(..., min_length=6, max_length=256)
+    role: Literal["DRIVER", "PASSENGER", "ADMIN"] = "DRIVER"
+    full_name: str = Field(default="", max_length=120)
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def normalize_role(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
+
 class MessageResponse(BaseModel):
     """Respuesta genérica con mensaje informativo."""
 

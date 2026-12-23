@@ -1,12 +1,18 @@
-/* TaxiTech Solutions (TTX-247) — Offline Web Cockpit, Fleet & TaxiTech Pay Controller */
+/* TaxiTech Solutions (TTX-247) — XL Cockpit, Theme Toggle, 3 Role Views & TaxiTech Pay */
 
 (() => {
   "use strict";
 
   const SESSION_TOKEN_KEY = "taxitech_token";
   const SESSION_USER_KEY = "taxitech_user";
+  const THEME_STORAGE_KEY = "taxitech_theme";
   const POLL_INTERVAL_MS = 1500;
   const TICK_INTERVAL_MS = 250;
+
+  const SUN_SVG =
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>';
+  const MOON_SVG =
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
   const CARD_PRESETS = {
     visa: { number: "4242 4242 4242 4242", holder: "ANA GARCIA LOPEZ", expiry: "12/28", cvc: "424" },
@@ -19,6 +25,7 @@
     token: null,
     user: null,
     activeView: "cabina",
+    theme: "dark",
     fare: {
       stopped_rate: 0.02,
       moving_rate: 0.05,
@@ -28,6 +35,7 @@
     currentRide: null,
     lastFinishedRide: null,
     historyItems: [],
+    adminUsers: [],
     lastSyncPerf: 0,
     lastSyncLabel: "",
     pollTimer: null,
@@ -37,7 +45,7 @@
     healthOnline: true,
     storage: "sql",
 
-    // Estado del modal TaxiTech Pay
+    // Estado modal TaxiTech Pay
     payRide: null,
     payMethod: "CARD",
     payTip: 0.0,
@@ -47,6 +55,7 @@
   // Referencias DOM
   const el = {
     loginOverlay: document.getElementById("login-overlay"),
+    loginThemeToggle: document.getElementById("login-theme-toggle"),
     loginForm: document.getElementById("login-form"),
     loginUsername: document.getElementById("login-username"),
     loginPassword: document.getElementById("login-password"),
@@ -57,16 +66,24 @@
     storageLabel: document.getElementById("system-storage-label"),
     healthDot: document.getElementById("health-dot"),
     healthText: document.getElementById("health-text"),
+    themeToggleBtn: document.getElementById("theme-toggle-btn"),
     userNameLabel: document.getElementById("user-name-label"),
     userRoleLabel: document.getElementById("user-role-label"),
     openPasswordBtn: document.getElementById("open-password-btn"),
     logoutBtn: document.getElementById("logout-btn"),
 
+    mainTabNav: document.getElementById("main-tab-nav"),
     tabCabina: document.getElementById("tab-cabina"),
+    tabCabinaLabel: document.getElementById("tab-cabina-label"),
     tabFlota: document.getElementById("tab-flota"),
+    tabFlotaLabel: document.getElementById("tab-flota-label"),
+    tabPasajero: document.getElementById("tab-pasajero"),
+
     viewCabina: document.getElementById("view-cabina"),
+    viewPasajero: document.getElementById("view-pasajero"),
     viewFlota: document.getElementById("view-flota"),
 
+    // Cabina XL
     meterPanel: document.getElementById("meter-panel"),
     statusPill: document.getElementById("status-pill"),
     statusPillText: document.getElementById("status-pill-text"),
@@ -87,7 +104,9 @@
 
     btnStart: document.getElementById("btn-start"),
     btnStopped: document.getElementById("btn-stopped"),
+    btnStoppedSub: document.getElementById("btn-stopped-sub"),
     btnMoving: document.getElementById("btn-moving"),
+    btnMovingSub: document.getElementById("btn-moving-sub"),
     btnFinish: document.getElementById("btn-finish"),
 
     receiptCard: document.getElementById("receipt-card"),
@@ -116,12 +135,57 @@
     snapMoving: document.getElementById("snap-moving"),
     snapThreshold: document.getElementById("snap-threshold"),
 
+    // Vista Pasajero
+    paxHeroCard: document.getElementById("pax-hero-card"),
+    paxStatusPill: document.getElementById("pax-status-pill"),
+    paxStatusText: document.getElementById("pax-status-text"),
+    paxFareDisplay: document.getElementById("pax-fare-display"),
+    paxDriverLine: document.getElementById("pax-driver-line"),
+    paxTimeStopped: document.getElementById("pax-time-stopped"),
+    paxTimeMoving: document.getElementById("pax-time-moving"),
+    paxTimeTotal: document.getElementById("pax-time-total"),
+    paxCurrentRate: document.getElementById("pax-current-rate"),
+    paxActionCard: document.getElementById("pax-action-card"),
+    paxPayPrompt: document.getElementById("pax-pay-prompt"),
+    paxDueRideId: document.getElementById("pax-due-ride-id"),
+    paxDueAmount: document.getElementById("pax-due-amount"),
+    paxPayNowBtn: document.getElementById("pax-pay-now-btn"),
+    paxPaidBanner: document.getElementById("pax-paid-banner"),
+    paxPaidRef: document.getElementById("pax-paid-ref"),
+    paxPaidAmount: document.getElementById("pax-paid-amount"),
+    paxViewTicketBtn: document.getElementById("pax-view-ticket-btn"),
+    paxReceiptsList: document.getElementById("pax-receipts-list"),
+    paxRefreshBtn: document.getElementById("pax-refresh-btn"),
+    paxFareStopped: document.getElementById("pax-fare-stopped"),
+    paxFareMoving: document.getElementById("pax-fare-moving"),
+    paxFareThreshold: document.getElementById("pax-fare-threshold"),
+
+    // Admin Monitor & Flota
+    adminLiveMonitor: document.getElementById("admin-live-monitor"),
+    monitorPill: document.getElementById("monitor-pill"),
+    monitorStatusText: document.getElementById("monitor-status-text"),
+    monitorMeta: document.getElementById("monitor-meta"),
+    monitorLiveFare: document.getElementById("monitor-live-fare"),
+    monitorOpenCabinaBtn: document.getElementById("monitor-open-cabina-btn"),
+
     kpiRevenue: document.getElementById("kpi-revenue"),
     kpiDateCaption: document.getElementById("kpi-date-caption"),
     kpiRides: document.getElementById("kpi-rides"),
     kpiAvg: document.getElementById("kpi-avg"),
     kpiTotalTime: document.getElementById("kpi-total-time"),
     kpiSplitTime: document.getElementById("kpi-split-time"),
+
+    fleetGrid: document.getElementById("fleet-grid"),
+    adminFareCard: document.getElementById("admin-fare-card"),
+    adminUsersCard: document.getElementById("admin-users-card"),
+    adminUsersTbody: document.getElementById("admin-users-tbody"),
+    btnRefreshUsers: document.getElementById("btn-refresh-users"),
+    createUserForm: document.getElementById("create-user-form"),
+    createUserError: document.getElementById("create-user-error"),
+    newUserUsername: document.getElementById("new-user-username"),
+    newUserFullname: document.getElementById("new-user-fullname"),
+    newUserRole: document.getElementById("new-user-role"),
+    newUserPassword: document.getElementById("new-user-password"),
 
     historyDate: document.getElementById("history-date"),
     btnDateToday: document.getElementById("btn-date-today"),
@@ -200,7 +264,41 @@
     toastContainer: document.getElementById("toast-container"),
   };
 
+  /* -------------------- Tema Oscuro / Claro -------------------- */
+
+  function applyTheme(theme) {
+    const resolved = theme === "light" ? "light" : "dark";
+    state.theme = resolved;
+    document.documentElement.dataset.theme = resolved;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, resolved);
+    } catch {
+      // Ignorar si almacenamiento bloqueado
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", resolved === "light" ? "#f1f5f9" : "#0b1220");
+    }
+    const iconHtml = resolved === "light" ? MOON_SVG : SUN_SVG;
+    const labelText = resolved === "light" ? "Oscuro" : "Claro";
+    [el.loginThemeToggle, el.themeToggleBtn].forEach((btn) => {
+      if (!btn) return;
+      const ic = btn.querySelector(".theme-btn__icon");
+      const lb = btn.querySelector(".theme-btn__label");
+      if (ic) ic.innerHTML = iconHtml;
+      if (lb) lb.textContent = labelText;
+    });
+  }
+
+  function toggleTheme() {
+    applyTheme(state.theme === "dark" ? "light" : "dark");
+  }
+
   /* -------------------- Utilidades -------------------- */
+
+  function getUserRole() {
+    return (state.user?.role || "DRIVER").toUpperCase();
+  }
 
   function currencySymbol(code) {
     const c = (code || "EUR").toUpperCase();
@@ -328,6 +426,8 @@
     state.token = null;
     state.user = null;
     state.currentRide = null;
+    state.historyItems = [];
+    state.adminUsers = [];
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
     sessionStorage.removeItem(SESSION_USER_KEY);
     stopLoops();
@@ -415,7 +515,43 @@
     }
   }
 
-  /* -------------------- Vistas y Login -------------------- */
+  /* -------------------- Configuración por Rol & Vistas -------------------- */
+
+  function configureUIForRole(role) {
+    const isAdmin = role === "ADMIN";
+    const isPassenger = role === "PASSENGER";
+
+    // Navegación superior según rol
+    if (isPassenger) {
+      el.mainTabNav.classList.add("hidden");
+      el.tabCabina.classList.add("hidden");
+      el.tabFlota.classList.add("hidden");
+      el.tabPasajero.classList.remove("hidden");
+    } else if (isAdmin) {
+      el.mainTabNav.classList.remove("hidden");
+      el.tabFlota.classList.remove("hidden");
+      el.tabCabina.classList.remove("hidden");
+      el.tabPasajero.classList.remove("hidden");
+      el.tabFlotaLabel.textContent = "Admin & Flota";
+      el.tabCabinaLabel.textContent = "Supervisión Cabina";
+      el.mainTabNav.insertBefore(el.tabFlota, el.tabCabina);
+    } else {
+      // DRIVER
+      el.mainTabNav.classList.remove("hidden");
+      el.tabCabina.classList.remove("hidden");
+      el.tabFlota.classList.remove("hidden");
+      el.tabPasajero.classList.add("hidden");
+      el.tabCabinaLabel.textContent = "Cabina";
+      el.tabFlotaLabel.textContent = "Mi Turno";
+      el.mainTabNav.insertBefore(el.tabCabina, el.tabFlota);
+    }
+
+    // Secciones exclusivas de ADMIN dentro de #view-flota
+    el.adminLiveMonitor.classList.toggle("hidden", !isAdmin);
+    el.adminFareCard.classList.toggle("hidden", !isAdmin);
+    el.adminUsersCard.classList.toggle("hidden", !isAdmin);
+    el.fleetGrid.classList.toggle("fleet-grid--single", !isAdmin);
+  }
 
   function showLogin(errorMessage = "") {
     el.appShell.classList.add("hidden");
@@ -428,46 +564,77 @@
     } else {
       el.loginError.classList.add("hidden");
     }
-    el.loginPassword.value = "";
     el.loginUsername.focus();
   }
 
   function showApp() {
+    const role = getUserRole();
     el.loginOverlay.classList.add("hidden");
     el.appShell.classList.remove("hidden");
     el.userNameLabel.textContent = state.user?.username || "taxista";
-    el.userRoleLabel.textContent = state.user?.role || "DRIVER";
+    el.userRoleLabel.textContent = role;
     el.driverActiveLabel.textContent = `Conductor: ${state.user?.username || "taxista"}`;
     if (!el.historyDate.value) {
       el.historyDate.value = todayIsoDate();
     }
+
+    configureUIForRole(role);
+
+    const landingView = role === "PASSENGER" ? "pasajero" : role === "ADMIN" ? "flota" : "cabina";
+    switchView(landingView);
     startLoops();
     refreshAll();
   }
 
   function switchView(view) {
+    const role = getUserRole();
+    if (role === "PASSENGER" && view !== "pasajero") {
+      view = "pasajero";
+    }
+    if (role === "DRIVER" && view === "pasajero") {
+      view = "cabina";
+    }
+
     state.activeView = view;
-    const isCabina = view === "cabina";
-    el.tabCabina.classList.toggle("is-active", isCabina);
-    el.tabFlota.classList.toggle("is-active", !isCabina);
-    el.viewCabina.classList.toggle("hidden", !isCabina);
-    el.viewFlota.classList.toggle("hidden", isCabina);
-    if (!isCabina) {
+    el.tabCabina.classList.toggle("is-active", view === "cabina");
+    el.tabFlota.classList.toggle("is-active", view === "flota");
+    el.tabPasajero.classList.toggle("is-active", view === "pasajero");
+
+    el.viewCabina.classList.toggle("hidden", view !== "cabina");
+    el.viewFlota.classList.toggle("hidden", view !== "flota");
+    el.viewPasajero.classList.toggle("hidden", view !== "pasajero");
+
+    if (view === "flota") {
       loadHistoryAndSummary();
-      loadFareConfig();
+      if (role === "ADMIN") {
+        loadFareConfig();
+        loadAdminUsers();
+      }
+    } else if (view === "pasajero") {
+      loadHistoryAndSummary();
     }
   }
 
-  /* -------------------- Renderizado Cabina -------------------- */
+  /* -------------------- Renderizado de Tarifas -------------------- */
 
   function renderFareLabels() {
     const f = state.fare;
-    el.rateStoppedHint.textContent = formatRate(f.stopped_rate, f.currency);
-    el.rateMovingHint.textContent = formatRate(f.moving_rate, f.currency);
-    el.speedThresholdLabel.textContent = `${Number(f.speed_threshold_kmh).toFixed(0)} km/h`;
-    el.snapStopped.textContent = formatRate(f.stopped_rate, f.currency);
-    el.snapMoving.textContent = formatRate(f.moving_rate, f.currency);
-    el.snapThreshold.textContent = `${Number(f.speed_threshold_kmh).toFixed(0)} km/h`;
+    const stopText = formatRate(f.stopped_rate, f.currency);
+    const moveText = formatRate(f.moving_rate, f.currency);
+    const thrText = `${Number(f.speed_threshold_kmh).toFixed(0)} km/h`;
+
+    el.rateStoppedHint.textContent = stopText;
+    el.rateMovingHint.textContent = moveText;
+    el.speedThresholdLabel.textContent = thrText;
+    el.snapStopped.textContent = stopText;
+    el.snapMoving.textContent = moveText;
+    el.snapThreshold.textContent = thrText;
+    el.btnStoppedSub.textContent = `Tarifa reducida · ${stopText}`;
+    el.btnMovingSub.textContent = `Tarifa en marcha · ${moveText}`;
+
+    el.paxFareStopped.textContent = stopText;
+    el.paxFareMoving.textContent = moveText;
+    el.paxFareThreshold.textContent = thrText;
   }
 
   function populateFareForm(fare) {
@@ -477,10 +644,30 @@
     el.cfgThreshold.value = Number(fare.speed_threshold_kmh ?? 20);
   }
 
-  function renderMeterFrame() {
+  /* -------------------- Renderizado en Vivo (Cabina, Pasajero, Monitor) -------------------- */
+
+  function computeLiveMetrics() {
     const ride = state.currentRide;
-    if (!ride) {
+    if (!ride) return null;
+    const extraSeconds = Math.max(0, (performance.now() - state.lastSyncPerf) / 1000);
+    const isMoving = ride.status === "MOVING";
+    const stoppedSec = (Number(ride.stopped_seconds) || 0) + (isMoving ? 0 : extraSeconds);
+    const movingSec = (Number(ride.moving_seconds) || 0) + (isMoving ? extraSeconds : 0);
+    const totalSec = stoppedSec + movingSec;
+    const rideFare = ride.fare || state.fare;
+    const stoppedCost = stoppedSec * Number(rideFare.stopped_rate || 0);
+    const movingCost = movingSec * Number(rideFare.moving_rate || 0);
+    const totalCost = stoppedCost + movingCost;
+    const activeRate = isMoving ? Number(rideFare.moving_rate) : Number(rideFare.stopped_rate);
+    return { ride, isMoving, stoppedSec, movingSec, totalSec, rideFare, stoppedCost, movingCost, totalCost, activeRate };
+  }
+
+  function renderMeterFrame() {
+    const live = computeLiveMetrics();
+
+    if (!live) {
       const sym = currencySymbol(state.fare.currency);
+      // Cabina
       el.meterPanel.dataset.status = "IDLE";
       el.statusPill.className = "status-pill status-pill--idle";
       el.statusPillText.textContent = "LIBRE";
@@ -492,41 +679,49 @@
       el.timeMoving.textContent = "00:00";
       el.timeTotal.textContent = "00:00";
       el.currentRateDisplay.textContent = formatRate(0);
-      el.rateStoppedHint.textContent = formatRate(state.fare.stopped_rate, state.fare.currency);
-      el.rateMovingHint.textContent = formatRate(state.fare.moving_rate, state.fare.currency);
-      el.speedThresholdLabel.textContent = `${Number(state.fare.speed_threshold_kmh).toFixed(0)} km/h`;
       el.driverActiveLabel.textContent = `Conductor: ${state.user?.username || "taxista"}`;
+      renderFareLabels();
       updateButtons(null);
+
+      // Pasajero
+      el.paxHeroCard.dataset.status = "IDLE";
+      el.paxStatusPill.className = "status-pill status-pill--idle";
+      el.paxStatusText.textContent = "Esperando viaje";
+      el.paxFareDisplay.textContent = formatMoney(0);
+      el.paxDriverLine.innerHTML = "Listo para iniciar servicio";
+      el.paxTimeStopped.textContent = "00:00";
+      el.paxTimeMoving.textContent = "00:00";
+      el.paxTimeTotal.textContent = "00:00";
+      el.paxCurrentRate.textContent = formatRate(0);
+
+      // Monitor Admin
+      el.adminLiveMonitor.dataset.status = "IDLE";
+      el.monitorPill.className = "status-pill status-pill--idle";
+      el.monitorStatusText.textContent = "LIBRE";
+      el.monitorMeta.textContent = "Sin carrera activa en este momento";
+      el.monitorLiveFare.textContent = formatMoney(0);
       return;
     }
 
-    const extraSeconds = Math.max(0, (performance.now() - state.lastSyncPerf) / 1000);
-    const isMoving = ride.status === "MOVING";
-    const stoppedSec = (Number(ride.stopped_seconds) || 0) + (isMoving ? 0 : extraSeconds);
-    const movingSec = (Number(ride.moving_seconds) || 0) + (isMoving ? extraSeconds : 0);
-    const totalSec = stoppedSec + movingSec;
-
-    const rideFare = ride.fare || state.fare;
+    const { ride, isMoving, stoppedSec, movingSec, totalSec, rideFare, stoppedCost, movingCost, totalCost, activeRate } = live;
     const sym = currencySymbol(rideFare.currency);
-    const stoppedCost = stoppedSec * Number(rideFare.stopped_rate || 0);
-    const movingCost = movingSec * Number(rideFare.moving_rate || 0);
-    const totalCost = stoppedCost + movingCost;
-    const activeRate = isMoving ? Number(rideFare.moving_rate) : Number(rideFare.stopped_rate);
 
+    // Cabina XL
     el.meterPanel.dataset.status = ride.status;
     el.rideIdDisplay.textContent = `Carrera ${formatShortId(ride.ride_id)}`;
     el.fareDisplay.innerHTML = `${totalCost.toFixed(2)} <span class="fare-currency">${escapeHtml(sym)}</span>`;
     el.costStopped.textContent = formatMoney(stoppedCost, rideFare.currency);
     el.costMoving.textContent = formatMoney(movingCost, rideFare.currency);
     el.speedThresholdLabel.textContent = `${Number(rideFare.speed_threshold_kmh ?? 20).toFixed(0)} km/h`;
-
     el.timeStopped.textContent = formatDuration(stoppedSec);
     el.timeMoving.textContent = formatDuration(movingSec);
     el.timeTotal.textContent = formatDuration(totalSec);
     el.rateStoppedHint.textContent = formatRate(rideFare.stopped_rate, rideFare.currency);
     el.rateMovingHint.textContent = formatRate(rideFare.moving_rate, rideFare.currency);
+    el.btnStoppedSub.textContent = `Tarifa reducida · ${formatRate(rideFare.stopped_rate, rideFare.currency)}`;
+    el.btnMovingSub.textContent = `Tarifa en marcha · ${formatRate(rideFare.moving_rate, rideFare.currency)}`;
     el.currentRateDisplay.textContent = formatRate(activeRate, rideFare.currency);
-    el.driverActiveLabel.textContent = `Conductor: ${ride.driver_username || state.user?.username || "taxista"}`;
+    el.driverActiveLabel.textContent = `Conductor: ${ride.driver_username || "taxista"}`;
 
     if (isMoving) {
       el.statusPill.className = "status-pill status-pill--moving";
@@ -535,19 +730,91 @@
       el.statusPill.className = "status-pill status-pill--stopped";
       el.statusPillText.textContent = `PARADO · ${formatRate(activeRate, rideFare.currency)}`;
     }
-
     updateButtons(ride.status);
+
+    // Pasajero Móvil
+    el.paxHeroCard.dataset.status = ride.status;
+    el.paxStatusPill.className = isMoving ? "status-pill status-pill--moving" : "status-pill status-pill--stopped";
+    el.paxStatusText.textContent = isMoving ? "En Movimiento" : "Parado";
+    el.paxFareDisplay.textContent = formatMoney(totalCost, rideFare.currency);
+    el.paxDriverLine.innerHTML = `Conductor: <strong>${escapeHtml(ride.driver_username || "taxista")}</strong> · ${escapeHtml(formatShortId(ride.ride_id))}`;
+    el.paxTimeStopped.textContent = formatDuration(stoppedSec);
+    el.paxTimeMoving.textContent = formatDuration(movingSec);
+    el.paxTimeTotal.textContent = formatDuration(totalSec);
+    el.paxCurrentRate.textContent = formatRate(activeRate, rideFare.currency);
+
+    // Monitor Admin
+    el.adminLiveMonitor.dataset.status = ride.status;
+    el.monitorPill.className = isMoving ? "status-pill status-pill--moving" : "status-pill status-pill--stopped";
+    el.monitorStatusText.textContent = isMoving ? "EN MOVIMIENTO" : "PARADO";
+    el.monitorMeta.textContent = `${formatShortId(ride.ride_id)} · ${ride.driver_username || "taxista"} · ${formatDuration(totalSec)}`;
+    el.monitorLiveFare.textContent = formatMoney(totalCost, rideFare.currency);
   }
 
   function updateButtons(status) {
     const active = status === "STOPPED" || status === "MOVING";
-    el.btnStart.disabled = state.busyAction || active;
-    el.btnStopped.disabled = state.busyAction || !active;
-    el.btnMoving.disabled = state.busyAction || !active;
-    el.btnFinish.disabled = state.busyAction || !active;
+    const canOperate = getUserRole() !== "PASSENGER";
 
+    el.btnStart.disabled = !canOperate || state.busyAction || active;
+    el.btnStopped.disabled = !canOperate || state.busyAction || !active;
+    el.btnMoving.disabled = !canOperate || state.busyAction || !active;
+    el.btnFinish.disabled = !canOperate || state.busyAction || !active;
+
+    el.btnStart.classList.toggle("is-idle-pulse", canOperate && !active);
     el.btnStopped.classList.toggle("is-active", status === "STOPPED");
     el.btnMoving.classList.toggle("is-active", status === "MOVING");
+  }
+
+  function renderPassengerReceipts(items) {
+    const latest = items && items.length ? items[0] : null;
+    if (!latest || state.currentRide) {
+      el.paxActionCard.classList.add("hidden");
+    } else {
+      const cur = latest.fare?.currency || state.fare.currency;
+      const isPaid = (latest.payment_status || "").toUpperCase() === "PAID";
+      el.paxActionCard.classList.remove("hidden");
+      if (isPaid) {
+        el.paxPayPrompt.classList.add("hidden");
+        el.paxPaidBanner.classList.remove("hidden");
+        el.paxPaidRef.textContent = latest.payment_reference || formatShortId(latest.ride_id);
+        const totalWithTip = roundMoney(Number(latest.total_cost || 0) + Number(latest.tip_amount || 0));
+        el.paxPaidAmount.textContent = formatMoney(totalWithTip, cur);
+        el.paxViewTicketBtn.dataset.payRideId = latest.ride_id;
+      } else {
+        el.paxPaidBanner.classList.add("hidden");
+        el.paxPayPrompt.classList.remove("hidden");
+        el.paxDueRideId.textContent = formatShortId(latest.ride_id);
+        el.paxDueAmount.textContent = formatMoney(latest.total_cost, cur);
+        el.paxPayNowBtn.dataset.payRideId = latest.ride_id;
+      }
+    }
+
+    if (!items || !items.length) {
+      el.paxReceiptsList.innerHTML = '<p class="muted small-copy">Aún no hay viajes finalizados hoy.</p>';
+      return;
+    }
+
+    el.paxReceiptsList.innerHTML = items
+      .slice(0, 6)
+      .map((ride) => {
+        const cur = ride.fare?.currency || state.fare.currency;
+        const isPaid = (ride.payment_status || "").toUpperCase() === "PAID";
+        return `
+          <div class="pax-receipt-item">
+            <div class="pax-receipt-item__info">
+              <strong class="mono">${escapeHtml(formatShortId(ride.ride_id))} · ${escapeHtml(formatMoney(ride.total_cost, cur))}</strong>
+              <span class="muted small-copy">${escapeHtml(formatIsoTime(ride.start_time))} · ${escapeHtml(formatDuration(ride.total_duration_seconds))}</span>
+            </div>
+            <div class="pax-receipt-item__right">
+              ${paymentBadgeHtml(ride)}
+              <button type="button" class="btn ${isPaid ? "btn--ghost" : "btn--pay"} btn--xs" data-pay-ride-id="${escapeHtml(ride.ride_id)}">
+                ${isPaid ? "Ticket" : "Pagar"}
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
   }
 
   function hideReceipt() {
@@ -607,11 +874,16 @@
     try {
       const res = await apiFetch("/api/v1/rides/current");
       const data = await res.json();
+      const hadRide = state.currentRide !== null;
       state.lastSyncPerf = performance.now();
       state.currentRide = data.active ? data.ride : null;
       state.lastSyncLabel = new Date().toLocaleTimeString("es-ES", { hour12: false });
       el.syncStatusLabel.textContent = `Sync ${state.lastSyncLabel}`;
       renderMeterFrame();
+
+      if (hadRide && !state.currentRide && (state.activeView === "pasajero" || state.activeView === "flota")) {
+        loadHistoryAndSummary();
+      }
     } catch {
       el.syncStatusLabel.textContent = "Reintentando sync...";
     }
@@ -624,7 +896,9 @@
       const fare = await res.json();
       state.fare = fare;
       renderFareLabels();
-      populateFareForm(fare);
+      if (getUserRole() === "ADMIN") {
+        populateFareForm(fare);
+      }
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -641,6 +915,7 @@
       state.historyItems = data.items || [];
       renderSummary(data.summary, selectedDate);
       renderHistoryTable(state.historyItems);
+      renderPassengerReceipts(state.historyItems);
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -657,6 +932,41 @@
     } catch {
       // Silencioso en resumen rápido
     }
+  }
+
+  async function loadAdminUsers() {
+    if (!state.token || getUserRole() !== "ADMIN") return;
+    try {
+      const res = await apiFetch("/api/v1/admin/users");
+      const data = await res.json();
+      state.adminUsers = data.items || [];
+      renderAdminUsersTable(state.adminUsers);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function renderAdminUsersTable(users) {
+    if (!users.length) {
+      el.adminUsersTbody.innerHTML =
+        '<tr class="empty-row"><td colspan="4" class="empty-cell">No hay usuarios registrados.</td></tr>';
+      return;
+    }
+
+    el.adminUsersTbody.innerHTML = users
+      .map((u) => {
+        const role = (u.role || "DRIVER").toUpperCase();
+        const created = u.created_at ? formatIsoDateTime(u.created_at) : "--";
+        return `
+          <tr>
+            <td data-label="Usuario" class="mono"><strong>${escapeHtml(u.username)}</strong></td>
+            <td data-label="Nombre">${escapeHtml(u.full_name || "--")}</td>
+            <td data-label="Rol"><span class="role-badge role-badge--${escapeHtml(role)}">${escapeHtml(role)}</span></td>
+            <td data-label="Alta" class="mono muted">${escapeHtml(created)}</td>
+          </tr>
+        `;
+      })
+      .join("");
   }
 
   function renderSummary(summary, selectedDate) {
@@ -709,16 +1019,17 @@
   }
 
   async function refreshAll() {
-    await Promise.all([syncCurrentRide(), loadFareConfig(), loadQuickSummary()]);
-    if (state.activeView === "flota") {
-      await loadHistoryAndSummary();
+    const tasks = [syncCurrentRide(), loadFareConfig(), loadQuickSummary(), loadHistoryAndSummary()];
+    if (getUserRole() === "ADMIN") {
+      tasks.push(loadAdminUsers());
     }
+    await Promise.all(tasks);
   }
 
   /* -------------------- Acciones del Taxímetro -------------------- */
 
   async function runMeterAction(fn) {
-    if (state.busyAction) return;
+    if (state.busyAction || getUserRole() === "PASSENGER") return;
     state.busyAction = true;
     updateButtons(state.currentRide?.status || null);
     try {
@@ -766,10 +1077,7 @@
       showReceipt(finished);
       showToast(`Carrera finalizada: ${formatMoney(finished.total_cost, finished.fare?.currency)}.`, "success");
       loadQuickSummary();
-      if (state.activeView === "flota") {
-        loadHistoryAndSummary();
-      }
-      // Ofrecer automáticamente la pasarela TaxiTech Pay al terminar la carrera
+      loadHistoryAndSummary();
       openPaymentModal(finished);
     });
   }
@@ -848,18 +1156,10 @@
     const brand = detectCardBrand(digits);
     el.virtualCard.dataset.brand = brand;
     el.vcardBrand.textContent = brand;
-
-    if (!digits) {
-      el.vcardNumber.textContent = "•••• •••• •••• ••••";
-    } else {
-      el.vcardNumber.textContent = formatCardNumberDisplay(digits);
-    }
-
+    el.vcardNumber.textContent = digits ? formatCardNumberDisplay(digits) : "•••• •••• •••• ••••";
     const holder = el.cardHolder.value.trim();
     el.vcardHolder.textContent = holder ? holder.toUpperCase() : "TITULAR TAXITECH";
-
-    const expiry = el.cardExpiry.value.trim();
-    el.vcardExpiry.textContent = expiry || "MM/AA";
+    el.vcardExpiry.textContent = el.cardExpiry.value.trim() || "MM/AA";
   }
 
   function setPayMethod(method) {
@@ -925,9 +1225,7 @@
       el.voucherCashRow.classList.add("hidden");
     }
 
-    el.voucherSubtitle.textContent = tx?.is_sandbox === false
-      ? "Pago confirmado."
-      : "Operación confirmada en pasarela TPV sandbox.";
+    el.voucherSubtitle.textContent = "Operación confirmada en pasarela TPV sandbox.";
 
     if (allTxs.length > 1) {
       el.voucherHistoryWrap.classList.remove("hidden");
@@ -935,7 +1233,7 @@
         .map((item) => {
           const ok = item.status === "PAID";
           const statusTag = ok ? "✓ PAID" : `✕ ${escapeHtml(item.failure_code || "FAILED")}`;
-          const cls = ok ? "color: #6ee7b7;" : "color: #fca5a5;";
+          const cls = ok ? "color: var(--emerald);" : "color: var(--red);";
           return `
             <li>
               <span class="mono">${escapeHtml(item.transaction_id)} · ${escapeHtml(item.method)}</span>
@@ -959,7 +1257,6 @@
       b.classList.toggle("is-active", b.dataset.tip === "0");
     });
 
-    // Valores por defecto cómodos para probar
     if (!el.cardNumber.value) {
       el.cardNumber.value = CARD_PRESETS.visa.number;
       el.cardHolder.value = CARD_PRESETS.visa.holder;
@@ -1021,9 +1318,7 @@
       renderVoucher(updatedRide, tx, [tx]);
       showToast(`Cobro aprobado: ${formatMoney(tx.total_charged, tx.currency)} (${tx.method}).`, "success");
       loadQuickSummary();
-      if (state.activeView === "flota" || state.historyItems.length > 0) {
-        loadHistoryAndSummary();
-      }
+      loadHistoryAndSummary();
     } catch (err) {
       if (err.status === 402) {
         const code = err.payload?.code ? ` [${err.payload.code}]` : "";
@@ -1032,15 +1327,20 @@
           state.lastFinishedRide.payment_status = "FAILED";
           showReceipt(state.lastFinishedRide);
         }
-        if (state.activeView === "flota") {
-          loadHistoryAndSummary();
-        }
+        loadHistoryAndSummary();
       } else {
         showPayError(err.message || "Error al procesar el pago.");
       }
     } finally {
       setPayBusy(false);
     }
+  }
+
+  function openPaymentById(rideId) {
+    const ride =
+      state.historyItems.find((item) => item.ride_id === rideId) ||
+      (state.lastFinishedRide && state.lastFinishedRide.ride_id === rideId ? state.lastFinishedRide : null);
+    if (ride) openPaymentModal(ride);
   }
 
   /* -------------------- Bucles en Tiempo Real -------------------- */
@@ -1069,6 +1369,19 @@
   }
 
   /* -------------------- Eventos DOM -------------------- */
+
+  el.loginThemeToggle.addEventListener("click", toggleTheme);
+  el.themeToggleBtn.addEventListener("click", toggleTheme);
+
+  document.querySelectorAll(".profile-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      document.querySelectorAll(".profile-card").forEach((c) => c.classList.remove("is-selected"));
+      card.classList.add("is-selected");
+      el.loginUsername.value = card.dataset.user || "";
+      el.loginPassword.value = card.dataset.pass || "";
+      el.loginError.classList.add("hidden");
+    });
+  });
 
   el.loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1108,6 +1421,8 @@
 
   el.tabCabina.addEventListener("click", () => switchView("cabina"));
   el.tabFlota.addEventListener("click", () => switchView("flota"));
+  el.tabPasajero.addEventListener("click", () => switchView("pasajero"));
+  el.monitorOpenCabinaBtn.addEventListener("click", () => switchView("cabina"));
 
   el.btnStart.addEventListener("click", handleStartRide);
   el.btnStopped.addEventListener("click", () => handleChangeStatus("STOPPED"));
@@ -1128,16 +1443,19 @@
   });
   el.btnRefreshHistory.addEventListener("click", loadHistoryAndSummary);
   el.btnExportCsv.addEventListener("click", handleExportCsv);
-
-  // Delegación para botón Cobrar / Ver Ticket en historial de Flota
-  el.historyTbody.addEventListener("click", (event) => {
-    const btn = event.target.closest("[data-pay-ride-id]");
-    if (!btn) return;
-    const rideId = btn.dataset.payRideId;
-    const ride = state.historyItems.find((item) => item.ride_id === rideId);
-    if (ride) openPaymentModal(ride);
+  el.paxRefreshBtn.addEventListener("click", () => {
+    syncCurrentRide();
+    loadHistoryAndSummary();
   });
 
+  // Delegación para botones Cobrar / Ver Ticket en Flota y Pasajero
+  document.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-pay-ride-id]");
+    if (!btn) return;
+    openPaymentById(btn.dataset.payRideId);
+  });
+
+  // Tarifas (ADMIN)
   el.fareForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const payload = {
@@ -1170,7 +1488,35 @@
     showToast("Valores EMT Madrid cargados. Pulse 'Guardar Tarifas' para aplicar.", "info");
   });
 
-  // Eventos modal TaxiTech Pay
+  // Gestión de usuarios (ADMIN)
+  el.btnRefreshUsers.addEventListener("click", loadAdminUsers);
+  el.createUserForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    el.createUserError.classList.add("hidden");
+
+    const payload = {
+      username: el.newUserUsername.value.trim(),
+      full_name: el.newUserFullname.value.trim(),
+      role: el.newUserRole.value,
+      password: el.newUserPassword.value,
+    };
+
+    try {
+      const res = await apiFetch("/api/v1/admin/users", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      const created = await res.json();
+      el.createUserForm.reset();
+      showToast(`Usuario '${created.username}' (${created.role}) creado correctamente.`, "success");
+      loadAdminUsers();
+    } catch (err) {
+      el.createUserError.textContent = err.message || "No se pudo crear el usuario.";
+      el.createUserError.classList.remove("hidden");
+    }
+  });
+
+  // Modal TaxiTech Pay
   el.closePaymentBtn.addEventListener("click", closePaymentModal);
   el.voucherDoneBtn.addEventListener("click", closePaymentModal);
 
@@ -1195,7 +1541,6 @@
     updatePayTotalsUI();
   });
 
-  // Chips tarjetas de prueba
   document.querySelectorAll("[data-preset-card]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const preset = CARD_PRESETS[btn.dataset.presetCard];
@@ -1219,7 +1564,6 @@
     updateVirtualCardUI();
   });
 
-  // Chips Bizum
   document.querySelectorAll("[data-preset-bizum]").forEach((btn) => {
     btn.addEventListener("click", () => {
       el.bizumPhone.value = btn.dataset.presetBizum;
@@ -1227,7 +1571,6 @@
     });
   });
 
-  // Chips Efectivo
   document.querySelectorAll("[data-cash-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const preset = btn.dataset.cashPreset;
@@ -1318,7 +1661,7 @@
     }
   });
 
-  // Atajos de teclado en vista Cabina y cierre de modales con Escape
+  // Atajos de teclado en vista Cabina (solo DRIVER/ADMIN) y Escape para modales
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       if (!el.paymentModal.classList.contains("hidden")) {
@@ -1330,7 +1673,7 @@
         return;
       }
     }
-    if (!state.token || state.activeView !== "cabina") return;
+    if (!state.token || state.activeView !== "cabina" || getUserRole() === "PASSENGER") return;
     if (!el.paymentModal.classList.contains("hidden")) return;
     if (!el.passwordModal.classList.contains("hidden")) return;
     const tag = event.target?.tagName?.toLowerCase();
@@ -1345,6 +1688,15 @@
   });
 
   /* -------------------- Inicialización -------------------- */
+
+  const savedTheme = (() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  })();
+  applyTheme(savedTheme);
 
   updateClock();
   state.clockTimer = window.setInterval(updateClock, 1000);

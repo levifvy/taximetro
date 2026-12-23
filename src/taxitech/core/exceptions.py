@@ -27,6 +27,14 @@ class AuthenticationError(TaximeterError):
     """Raised when authentication, token verification, or password change fails."""
 
 
+class AuthorizationError(TaximeterError):
+    """Raised when an authenticated user lacks permission for an action."""
+
+
+class UserAlreadyExistsError(TaximeterError):
+    """Raised when attempting to create a user whose username already exists."""
+
+
 class RideNotFoundError(TaximeterError):
     """Raised when a requested ride does not exist in persistence."""
 

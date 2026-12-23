@@ -141,14 +141,17 @@ python taximeter.py api --host 0.0.0.0 --port 8000 --storage sql
 
 ---
 
-## 🔐 Credenciales por Defecto y Variables de Entorno
+## 🔐 Credenciales por Defecto, Roles (RBAC) y Variables de Entorno
 
-Al iniciar por primera vez, `AuthService.ensure_default_users()` crea automáticamente dos cuentas protegidas con **Argon2id** (salt aleatorio; **nunca** se almacenan contraseñas en texto plano):
+Al iniciar por primera vez, `AuthService.ensure_default_users()` crea automáticamente tres cuentas protegidas con **Argon2id** (salt aleatorio; **nunca** se almacenan contraseñas en texto plano) y auto-siembra `pasajero` en bases de datos existentes:
 
-| Usuario | Contraseña inicial | Rol | Variable de entorno de override |
-| :--- | :--- | :--- | :--- |
-| `taxista` | `taxitech2025` | `DRIVER` | `TAXITECH_DEFAULT_PASSWORD` |
-| `admin` | `admin2025` | `ADMIN` | `TAXITECH_ADMIN_PASSWORD` |
+| Usuario | Contraseña inicial | Rol | Vista principal | Variable de entorno de override |
+| :--- | :--- | :--- | :--- | :--- |
+| `taxista` | `taxitech2025` | `DRIVER` | **Pantalla del Coche Taxi** (botones XL `2×2` + `Mi Turno`) | `TAXITECH_DEFAULT_PASSWORD` |
+| `pasajero` | `pasajero2025` | `PASSENGER` | **Vista Móvil del Usuario** (solo lectura en vivo + pago TPV) | `TAXITECH_PASSENGER_PASSWORD` |
+| `admin` | `admin2025` | `ADMIN` | **Centro de Control Admin & Flota** (todo + tarifas + usuarios) | `TAXITECH_ADMIN_PASSWORD` |
+
+La pantalla de login ofrece **3 tarjetas selectoras de perfil** (`Taxista`, `Pasajero`, `Administrador`) que autocompletan el formulario sin impedir el inicio de sesión manual.
 
 > [!WARNING]
 > En producción, define contraseñas robustas y una clave secreta aleatoria (`TAXITECH_SECRET_KEY`) mediante variables de entorno o un fichero `.env` (usa [`.env.example`](.env.example) como plantilla).
@@ -159,25 +162,27 @@ Al iniciar por primera vez, `AuthService.ensure_default_users()` crea automátic
 
 Todos los endpoints bajo `/api/v1/` salvo `health` y `auth/login` requieren cabecera `Authorization: Bearer <token>`.
 
-| Método | Ruta | Auth | Descripción |
+| Método | Ruta | Roles permitidos | Descripción |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/v1/health` | Pública | Estado del servicio, almacenamiento activo, carrera en curso y tarifa vigente |
 | `POST` | `/api/v1/auth/login` | Pública | Autentica usuario/contraseña y emite token Bearer HMAC-SHA256 |
-| `POST` | `/api/v1/auth/change-password` | Bearer | Cambia la contraseña del usuario autenticado |
-| `GET` | `/api/v1/rides/current` | Bearer | Vista en vivo de la carrera activa (`RidePreview`) |
-| `POST` | `/api/v1/rides/start` | Bearer | Inicia carrera en estado `STOPPED` (`201`, o `409` si ya hay una activa) |
-| `PUT` | `/api/v1/rides/status` | Bearer | Cambia el estado entre `STOPPED` y `MOVING` |
-| `POST` | `/api/v1/rides/stop` | Bearer | Finaliza la carrera, calcula el total exacto y la persiste |
-| `POST` | `/api/v1/rides/finish` | Bearer | Alias de `POST /api/v1/rides/stop` |
-| `GET` | `/api/v1/rides/history` | Bearer | Histórico paginado (`target_date`, `limit`, `offset`) + resumen diario |
-| `GET` | `/api/v1/rides/history/export.csv` | Bearer | Descarga CSV RFC-4180 UTF-8 filtrable por `target_date` |
-| `GET` | `/api/v1/rides/summary` | Bearer | Cuadre de caja diario (`DailySummary`) |
-| `GET` | `/api/v1/rides/{ride_id}` | Bearer | Detalle de una carrera por su ID (`404` si no existe) |
-| `GET` | `/api/v1/config/fares` | Bearer | Consulta la configuración tarifaria activa |
-| `PUT` | `/api/v1/config/fares` | Bearer | Actualiza tarifas en vivo para las próximas carreras (`config/config.json`) |
-| `GET` | `/api/v1/payments/sandbox-info` | Bearer | Catálogo de métodos, tarjetas/Bizum de prueba y propinas sugeridas (TaxiTech Pay) |
-| `POST` | `/api/v1/rides/{ride_id}/pay` | Bearer | Cobra una carrera finalizada (`CARD`, `BIZUM` o `CASH`); devuelve `200`, `400`, `402`, `404` o `409` |
-| `GET` | `/api/v1/rides/{ride_id}/payments` | Bearer | Historial de transacciones/intentos de pago asociados a la carrera |
+| `POST` | `/api/v1/auth/change-password` | Todos | Cambia la contraseña del usuario autenticado |
+| `GET` | `/api/v1/rides/current` | Todos | Vista en vivo de la carrera activa (`RidePreview`) |
+| `POST` | `/api/v1/rides/start` | `DRIVER`, `ADMIN` | Inicia carrera en estado `STOPPED` (`201`, `403` si `PASSENGER`, `409` si activa) |
+| `PUT` | `/api/v1/rides/status` | `DRIVER`, `ADMIN` | Cambia el estado entre `STOPPED` y `MOVING` (`403` si `PASSENGER`) |
+| `POST` | `/api/v1/rides/stop` | `DRIVER`, `ADMIN` | Finaliza la carrera, calcula el total exacto y la persiste (`403` si `PASSENGER`) |
+| `POST` | `/api/v1/rides/finish` | `DRIVER`, `ADMIN` | Alias de `POST /api/v1/rides/stop` (`403` si `PASSENGER`) |
+| `GET` | `/api/v1/rides/history` | Todos | Histórico paginado (`target_date`, `limit`, `offset`) + resumen diario |
+| `GET` | `/api/v1/rides/history/export.csv` | `DRIVER`, `ADMIN` | Descarga CSV RFC-4180 UTF-8 filtrable por `target_date` (`403` si `PASSENGER`) |
+| `GET` | `/api/v1/rides/summary` | Todos | Cuadre de caja diario (`DailySummary`) |
+| `GET` | `/api/v1/rides/{ride_id}` | Todos | Detalle de una carrera por su ID (`404` si no existe) |
+| `GET` | `/api/v1/config/fares` | Todos | Consulta la configuración tarifaria activa |
+| `PUT` | `/api/v1/config/fares` | `ADMIN` | Actualiza tarifas en vivo para las próximas carreras (`403` si `DRIVER`/`PASSENGER`) |
+| `GET` | `/api/v1/payments/sandbox-info` | Todos | Catálogo de métodos, tarjetas/Bizum de prueba y propinas sugeridas (TaxiTech Pay) |
+| `POST` | `/api/v1/rides/{ride_id}/pay` | Todos | Cobra una carrera finalizada (`CARD`, `BIZUM` o `CASH`); devuelve `200`, `400`, `402`, `404` o `409` |
+| `GET` | `/api/v1/rides/{ride_id}/payments` | Todos | Historial de transacciones/intentos de pago asociados a la carrera |
+| `GET` | `/api/v1/admin/users` | `ADMIN` | Lista usuarios registrados sin exponer `password_hash` (`403` si `DRIVER`/`PASSENGER`) |
+| `POST` | `/api/v1/admin/users` | `ADMIN` | Crea un usuario (`DRIVER`, `PASSENGER` o `ADMIN`); devuelve `201`, `400`/`422`, `403` o `409` |
 
 ---
 
@@ -185,7 +190,10 @@ Todos los endpoints bajo `/api/v1/` salvo `health` y `auth/login` requieren cabe
 
 La Fase 4 incorpora una **interfaz web multi-dispositivo y PWA** (sin CDNs externos, con `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png` y `site.webmanifest`):
 
-- **Diseño adaptativo:** optimizado desde móviles (`320 px`), paneles divididos (`520–880 px`), tablets (`768–1024 px`) y escritorio (`1280 px+`). Incluye barra superior compacta con pestañas segmentadas, tipografía fluida `clamp()`, botonera táctil `2×2`, tabla de flota convertida en tarjetas apiladas (`data-label`) en pantallas estrechas y modales tipo *bottom-sheet*.
+- **Botones XL de pantalla de coche (`#view-cabina`):** matriz táctil `2×2` extra-grande (`134–190 px` en pantalla de coche/tablet/escritorio, `114 px` en móvil) con iconos SVG grandes, subtítulos de tarifa, indicador `● ACTIVO` y halo visual en `Iniciar Carrera` cuando el taxi está libre.
+- **Tema Oscuro / Claro persistente:** selector **Claro / Oscuro** tanto en login (`#login-theme-toggle`) como en la barra superior (`#theme-toggle-btn`), guardado en `localStorage` (`taxitech_theme`), con paleta de alto contraste diurno (`[data-theme="light"]`, `#f1f5f9` / `#ffffff` / `#0f172a`) y actualización de `<meta name="theme-color">`.
+- **3 vistas dedicadas por rol:** `DRIVER` (`#view-cabina` + `Mi Turno`), `PASSENGER` (`#view-pasajero` solo lectura en vivo + pago móvil y justificante digital) y `ADMIN` (`#view-flota` + monitor en vivo + gestión de usuarios `/api/v1/admin/users`, más pestañas de supervisión).
+- **Diseño adaptativo:** optimizado desde móviles (`320 px`), paneles divididos (`520–880 px`), tablets (`768–1024 px`) y escritorio (`1280 px+`). Incluye barra superior compacta con pestañas segmentadas, tipografía fluida `clamp()`, tabla de flota convertida en tarjetas apiladas (`data-label`) en pantallas estrechas y modales tipo *bottom-sheet*.
 - **Pasarela Sandbox (PCI-friendly):** enmascara tarjetas conservando solo `card_last4` y nunca almacena ni registra en logs el PAN completo ni el CVC. Soporta propinas (`0 €`, `+0.50 €`, `+1.00 €`, `+2.00 €` o importe personalizado) y cálculo automático de cambio en efectivo.
 
 | Método | Dato de prueba | Resultado esperado |

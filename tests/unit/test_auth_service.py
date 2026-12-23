@@ -7,7 +7,7 @@ import hashlib
 import pytest
 
 from taxitech.core.enums import UserRole
-from taxitech.core.exceptions import AuthenticationError
+from taxitech.core.exceptions import AuthenticationError, UserAlreadyExistsError
 from taxitech.infrastructure.repositories.user_repo import JsonUserRepository
 from taxitech.services.auth import AuthService, PasswordHasher
 from tests.conftest import FakeClock
@@ -54,19 +54,67 @@ class TestAuthService:
     ) -> None:
         users = {u.username: u for u in auth_service.user_repository.list_all()}
         assert "taxista" in users
+        assert "pasajero" in users
         assert "admin" in users
         assert users["taxista"].role == UserRole.DRIVER
+        assert users["pasajero"].role == UserRole.PASSENGER
         assert users["admin"].role == UserRole.ADMIN
 
         for user in users.values():
             assert user.password_hash.startswith("$argon2id$")
             assert "taxitech2025" not in user.password_hash
+            assert "pasajero2025" not in user.password_hash
             assert "admin2025" not in user.password_hash
+
+    def test_list_and_create_users_with_validation_and_duplicates(
+        self, auth_service: AuthService
+    ) -> None:
+        initial_users = auth_service.list_users()
+        assert {u.username for u in initial_users} == {"taxista", "pasajero", "admin"}
+
+        passenger = auth_service.create_user(
+            username="lucia.movil",
+            password="LuciaPassword123",
+            role=UserRole.PASSENGER,
+            full_name="Lucía Pasajera",
+        )
+        assert passenger.username == "lucia.movil"
+        assert passenger.role == UserRole.PASSENGER
+        assert passenger.full_name == "Lucía Pasajera"
+        assert passenger.password_hash.startswith("$argon2id$")
+        assert "LuciaPassword123" not in passenger.password_hash
+
+        # Created user can authenticate and appears in list_users()
+        authed = auth_service.authenticate("lucia.movil", "LuciaPassword123")
+        assert authed.role == UserRole.PASSENGER
+        assert "lucia.movil" in {u.username for u in auth_service.list_users()}
+
+        # Duplicate username rejected
+        with pytest.raises(UserAlreadyExistsError):
+            auth_service.create_user(
+                username="lucia.movil",
+                password="OtherPassword123",
+                role=UserRole.DRIVER,
+            )
+
+        # Invalid username, short password, and invalid role rejected
+        with pytest.raises(ValueError):
+            auth_service.create_user("a", "ValidPass123", UserRole.DRIVER)
+        with pytest.raises(ValueError):
+            auth_service.create_user("bad user!", "ValidPass123", UserRole.DRIVER)
+        with pytest.raises(ValueError):
+            auth_service.create_user("valid_user", "123", UserRole.DRIVER)
+        with pytest.raises(ValueError):
+            auth_service.create_user("valid_user", "ValidPass123", "SUPERUSER")
 
     def test_authenticate_success_and_failure(self, auth_service: AuthService) -> None:
         driver = auth_service.authenticate("taxista", "taxitech2025")
         assert driver.username == "taxista"
         assert driver.role == UserRole.DRIVER
+
+        passenger = auth_service.authenticate("pasajero", "pasajero2025")
+        assert passenger.username == "pasajero"
+        assert passenger.role == UserRole.PASSENGER
 
         admin = auth_service.authenticate("admin", "admin2025")
         assert admin.username == "admin"

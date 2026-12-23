@@ -1,13 +1,14 @@
-"""Dependencias FastAPI de inyección y autenticación Bearer."""
+"""Dependencias FastAPI de inyección, autenticación Bearer y RBAC."""
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from taxitech.bootstrap import AppContainer
+from taxitech.core.enums import UserRole
 from taxitech.core.exceptions import AuthenticationError
 from taxitech.core.models import User
 from taxitech.services.auth import AuthService
@@ -73,3 +74,18 @@ def get_current_user(
             detail=str(exc) or "Token inválido o expirado.",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+
+
+def require_roles(*allowed: UserRole) -> Callable[[User], User]:
+    """Genera una dependencia que exige pertenecer a uno de los roles permitidos."""
+    allowed_set = set(allowed)
+
+    def _checker(current_user: User = Depends(get_current_user)) -> User:
+        if current_user.role not in allowed_set:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tiene permisos para realizar esta acción.",
+            )
+        return current_user
+
+    return _checker

@@ -78,6 +78,8 @@ class TestTaxitechAPI:
                 ("GET", "/api/v1/payments/sandbox-info"),
                 ("POST", "/api/v1/rides/sample-id/pay"),
                 ("GET", "/api/v1/rides/sample-id/payments"),
+                ("GET", "/api/v1/admin/users"),
+                ("POST", "/api/v1/admin/users"),
                 ("GET", "/api/v1/config/fares"),
                 ("PUT", "/api/v1/config/fares"),
                 ("POST", "/api/v1/auth/change-password"),
@@ -376,3 +378,127 @@ class TestTaxitechAPI:
                 == 401
             )
             self._login(client, username="admin", password="AdminNuevaClave2026!")
+
+    def test_rbac_roles_and_admin_user_management(
+        self, app_container: AppContainer
+    ) -> None:
+        app = create_app(app_container)
+        with TestClient(app) as client:
+            driver_token = self._login(client, "taxista", "taxitech2025")
+            passenger_token = self._login(client, "pasajero", "pasajero2025")
+            admin_token = self._login(client, "admin", "admin2025")
+
+            driver_headers = {"Authorization": f"Bearer {driver_token}"}
+            passenger_headers = {"Authorization": f"Bearer {passenger_token}"}
+            admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+            # Driver creates and finishes a ride for passenger read/pay verification
+            assert client.post("/api/v1/rides/start", headers=driver_headers).status_code == 201
+            stopped = client.post("/api/v1/rides/stop", headers=driver_headers)
+            assert stopped.status_code == 200
+            ride_id = stopped.json()["ride_id"]
+
+            # PASSENGER can read & pay, but receives 403 on driver/admin actions
+            for path in (
+                "/api/v1/rides/current",
+                "/api/v1/rides/history",
+                "/api/v1/rides/summary",
+                f"/api/v1/rides/{ride_id}",
+                "/api/v1/config/fares",
+                "/api/v1/payments/sandbox-info",
+                f"/api/v1/rides/{ride_id}/payments",
+            ):
+                assert client.get(path, headers=passenger_headers).status_code == 200
+
+            for method, path, body in (
+                ("POST", "/api/v1/rides/start", None),
+                ("PUT", "/api/v1/rides/status", {"status": "MOVING"}),
+                ("POST", "/api/v1/rides/stop", None),
+                ("POST", "/api/v1/rides/finish", None),
+                ("GET", "/api/v1/rides/history/export.csv", None),
+                ("PUT", "/api/v1/config/fares", {"stopped_rate": 0.03, "moving_rate": 0.06}),
+                ("GET", "/api/v1/admin/users", None),
+                (
+                    "POST",
+                    "/api/v1/admin/users",
+                    {"username": "hacker", "password": "Password123", "role": "ADMIN"},
+                ),
+            ):
+                resp = client.request(method, path, json=body, headers=passenger_headers)
+                assert resp.status_code == 403, f"Expected 403 for PASSENGER {method} {path}, got {resp.status_code}"
+
+            # Passenger can pay the finished ride from mobile
+            pay_resp = client.post(
+                f"/api/v1/rides/{ride_id}/pay",
+                json={"method": "BIZUM", "tip_amount": 1.0, "bizum_phone": "612345678"},
+                headers=passenger_headers,
+            )
+            assert pay_resp.status_code == 200
+            assert pay_resp.json()["ride"]["payment_status"] == "PAID"
+
+            # DRIVER receives 403 on admin-only routes
+            for method, path, body in (
+                ("PUT", "/api/v1/config/fares", {"stopped_rate": 0.03, "moving_rate": 0.06}),
+                ("GET", "/api/v1/admin/users", None),
+                (
+                    "POST",
+                    "/api/v1/admin/users",
+                    {"username": "nuevo", "password": "Password123", "role": "DRIVER"},
+                ),
+            ):
+                resp = client.request(method, path, json=body, headers=driver_headers)
+                assert resp.status_code == 403, f"Expected 403 for DRIVER {method} {path}, got {resp.status_code}"
+
+            # ADMIN lists users with ZERO password_hash leak
+            users_resp = client.get("/api/v1/admin/users", headers=admin_headers)
+            assert users_resp.status_code == 200
+            assert "password_hash" not in users_resp.text
+            assert "argon2" not in users_resp.text.lower()
+            users_body = users_resp.json()
+            assert users_body["count"] >= 3
+            assert {"taxista", "pasajero", "admin"}.issubset(
+                {u["username"] for u in users_body["items"]}
+            )
+
+            # ADMIN creates a new user (201, no password_hash leak)
+            create_resp = client.post(
+                "/api/v1/admin/users",
+                json={
+                    "username": "conductor2",
+                    "password": "ClaveConductor2",
+                    "role": "DRIVER",
+                    "full_name": "Elena Conductora",
+                },
+                headers=admin_headers,
+            )
+            assert create_resp.status_code == 201
+            assert "password_hash" not in create_resp.text
+            assert "ClaveConductor2" not in create_resp.text
+            created = create_resp.json()
+            assert created["username"] == "conductor2"
+            assert created["role"] == "DRIVER"
+            assert created["full_name"] == "Elena Conductora"
+
+            # Duplicate username -> 409
+            dup_resp = client.post(
+                "/api/v1/admin/users",
+                json={
+                    "username": "conductor2",
+                    "password": "OtraPassword123",
+                    "role": "PASSENGER",
+                },
+                headers=admin_headers,
+            )
+            assert dup_resp.status_code == 409
+
+            # Invalid payloads -> 400 or 422
+            bad_user = client.post(
+                "/api/v1/admin/users",
+                json={"username": "x", "password": "123", "role": "DRIVER"},
+                headers=admin_headers,
+            )
+            assert bad_user.status_code in (400, 422)
+
+            # Newly created user can log in immediately
+            new_token = self._login(client, "conductor2", "ClaveConductor2")
+            assert new_token

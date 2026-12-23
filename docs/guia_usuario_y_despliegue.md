@@ -12,11 +12,18 @@ Manual operativo unificado para **conductores**, **responsables de flota** e **i
 
 El sistema permite trabajar desde tres interfaces según el dispositivo disponible en el taxi: **Terminal (CLI)**, **Tablet Windows/Escritorio (Tkinter)** o **Navegador Web móvil/tablet (Cabina Web)**.
 
-### 1.1 Acceso e inicio de sesión
+### 1.1 Acceso, perfiles y modo Claro / Oscuro
 
-- Credenciales iniciales de conductor:
-  - **Usuario:** `taxista`
-  - **Contraseña:** `taxitech2025` *(o el valor configurado en `TAXITECH_DEFAULT_PASSWORD`)*
+Al iniciar, el sistema siembra automáticamente **3 perfiles con RBAC** (contraseñas protegidas con **Argon2id**):
+
+| Perfil | Usuario | Contraseña inicial | Variable de entorno | Experiencia |
+| :--- | :--- | :--- | :--- | :--- |
+| 🚖 **Taxista** (`DRIVER`) | `taxista` | `taxitech2025` | `TAXITECH_DEFAULT_PASSWORD` | Pantalla del Coche Taxi (botones XL `2×2` + `Mi Turno`) |
+| 📱 **Pasajero** (`PASSENGER`) | `pasajero` | `pasajero2025` | `TAXITECH_PASSENGER_PASSWORD` | Vista Móvil del Usuario (lectura en vivo + pago TPV) |
+| 🛡️ **Administrador** (`ADMIN`) | `admin` | `admin2025` | `TAXITECH_ADMIN_PASSWORD` | Centro de Control Admin & Flota + Tarifas + Usuarios |
+
+- En el **login Web**, pulsa cualquiera de las 3 tarjetas selectoras para autocompletar las credenciales, o escríbelas manualmente.
+- **Modo Claro / Oscuro (día y noche):** pulsa el selector **Claro / Oscuro** en la pantalla de login (`#login-theme-toggle`) o en la cabecera (`#theme-toggle-btn`). La preferencia se guarda en `localStorage` (`taxitech_theme`) con alto contraste diurno (`[data-theme="light"]`) pensado para reflejos solares en el salpicadero.
 - En **GUI Tkinter** y **Web Cockpit**, pulsa el botón **Bloquear** al ausentarte del vehículo para impedir manipulaciones por parte de pasajeros (`US-08`).
 
 ### 1.2 Interfaz CLI (Fases 1 y 2)
@@ -63,9 +70,19 @@ http://<IP_DEL_SERVIDOR>:8000/
 ```
 
 - No requiere conexión a internet ni CDNs externos; incluye iconos propios y manifiesto PWA (`favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png`, `site.webmanifest`) para anclarla en la pantalla de inicio de la tablet o móvil.
-- Interfaz adaptada de forma continua desde móviles de `320 px` y paneles divididos (`520–880 px`) hasta tablets (`768–1024 px`) y escritorio (`1280 px+`), con botonera táctil `2×2`, tipografía fluida y barra superior compacta.
+- Interfaz adaptada de forma continua desde móviles de `320 px` y paneles divididos (`520–880 px`) hasta tablets (`768–1024 px`) y escritorio (`1280 px+`).
+- En la vista **Taxista (`#view-cabina`)**, la botonera principal usa una matriz **2×2 XL** (`134–190 px` de altura en pantalla de coche/tablet/escritorio, `114 px` en móvil) con iconos SVG grandes, subtítulos claros de tarifa, pill `● ACTIVO` y halo visual en **Iniciar Carrera** cuando el taxi está libre. El conductor dispone además de la pestaña **Mi Turno** para revisar sus carreras y cobros del día (sin acceso a edición de tarifas ni gestión de usuarios).
+- Atajos de teclado rápidos `I` / `P` / `M` / `F` activos únicamente para `DRIVER`/`ADMIN` dentro de `#view-cabina`.
 - El contador visual se actualiza suavemente cada 250 ms y se sincroniza con el backend cada 1.5 s.
 - Al pulsar **Finalizar y Cobrar** se muestra la tarjeta de recibo con el desglose completo (tiempo parado, tiempo en movimiento, tarifa aplicada e importe final), un acceso directo a **Cobrar con Pasarela TaxiTech Pay** y el botón de un toque para **Nueva Carrera**.
+
+### 1.4.1 Vista Móvil del Pasajero (`PASSENGER`)
+
+Al iniciar sesión como `pasajero` / `pasajero2025`, la app abre exclusivamente `#view-pasajero` (sin botones de conductor ni paneles de administración; la API responde `403 Forbidden` ante cualquier intento de iniciar/cambiar/finalizar carreras, exportar CSV, editar tarifas o gestionar usuarios):
+
+- Taxímetro de solo lectura sincronizado en vivo (`🟢 En Movimiento`, `🟡 Parado`, `⚪ Esperando viaje`) con importe total, tiempos, tarifa activa y nombre del conductor.
+- Cuando finaliza la carrera, muestra el aviso **¡Has llegado! Pagar ahora desde tu móvil** para abonar con **TaxiTech Pay** (Tarjeta, Bizum o Efectivo) o el **Justificante Digital** (`TXP-...`) si ya está pagada.
+- Incluye recibos recientes y tarifas oficiales EMT Madrid.
 
 ### 1.5 Cobro con TaxiTech Pay · Pasarela TPV Sandbox
 
@@ -124,9 +141,12 @@ Existen dos vías sin necesidad de reiniciar ni redesplegar el sistema:
 > [!NOTE]
 > Las nuevas tarifas se aplican automáticamente a la **siguiente carrera**. Las carreras que ya estén en curso conservan la tarifa con la que comenzaron (*snapshot*) para garantizar coherencia en el cobro.
 
-### 2.3 Cambio de contraseña
+### 2.3 Cambio de contraseña y gestión de usuarios (`ADMIN`)
 
-Desde el panel de seguridad del Web Dashboard (o mediante `POST /api/v1/auth/change-password`), cada usuario puede actualizar su contraseña en cualquier momento. La contraseña anterior queda invalidada de inmediato y el nuevo hash se guarda con **Argon2id**.
+- **Cambio de contraseña (todos los roles):** desde el panel de seguridad del Web Dashboard (o mediante `POST /api/v1/auth/change-password`), cada usuario puede actualizar su contraseña en cualquier momento. La contraseña anterior queda invalidada de inmediato y el nuevo hash se guarda con **Argon2id**.
+- **Centro de Control Admin & Gestión de Usuarios (solo `ADMIN`):**
+  - El administrador entra directamente en `#view-flota` con el **Monitor de Unidad en Vivo** y pestañas para cambiar entre **Admin & Flota**, **Supervisión Cabina** y **Vista Pasajero**.
+  - La tarjeta **Gestión de Usuarios y Roles** consume `GET /api/v1/admin/users` (nunca expone `password_hash`) y permite dar de alta cuentas `DRIVER`, `PASSENGER` o `ADMIN` mediante `POST /api/v1/admin/users`. Los roles `DRIVER` y `PASSENGER` reciben `403 Forbidden` en estos endpoints.
 
 ---
 
@@ -146,8 +166,9 @@ Copia `.env.example` a `.env` y ajusta los valores para tu entorno:
 | `TAXITECH_CONFIG_PATH` | `config/config.json` | Ruta del archivo de tarifas dinámicas |
 | `TAXITECH_DATA_DIR` | `data` | Directorio para archivos JSON/CSV y SQLite |
 | `TAXITECH_LOG_DIR` | `logs` | Directorio de archivos de log rotativos |
-| `TAXITECH_DEFAULT_PASSWORD` | `taxitech2025` | Contraseña inicial de `taxista` |
-| `TAXITECH_ADMIN_PASSWORD` | `admin2025` | Contraseña inicial de `admin` |
+| `TAXITECH_DEFAULT_PASSWORD` | `taxitech2025` | Contraseña inicial de `taxista` (`DRIVER`) |
+| `TAXITECH_PASSENGER_PASSWORD` | `pasajero2025` | Contraseña inicial de `pasajero` (`PASSENGER`) |
+| `TAXITECH_ADMIN_PASSWORD` | `admin2025` | Contraseña inicial de `admin` (`ADMIN`) |
 | `TAXITECH_SECRET_KEY` | *(clave dev)* | Secreto HMAC-SHA256 para firma de tokens (usar >= 32 bytes aleatorios en producción) |
 | `TAXITECH_HOST` | `0.0.0.0` | Interfaz de red de escucha |
 | `TAXITECH_PORT` | `8000` | Puerto HTTP expuesto |

@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from taxitech.bootstrap import AppContainer, build_container
 from taxitech.core.exceptions import (
     AuthenticationError,
+    AuthorizationError,
     InvalidFareConfigError,
     InvalidStatusTransitionError,
     NoActiveRideError,
@@ -25,6 +26,7 @@ from taxitech.core.exceptions import (
     RideAlreadyPaidError,
     RideNotFoundError,
     TaximeterError,
+    UserAlreadyExistsError,
 )
 
 from .routes import router as api_v1_router
@@ -71,8 +73,8 @@ def create_app(container: Optional[AppContainer] = None) -> FastAPI:
     app = FastAPI(
         title="TaxiTech Solutions API",
         description=(
-            "API REST v1, Pasarela TaxiTech Pay Sandbox y Dashboard Web responsive "
-            "para gestión de taxímetro digital y cuadre de caja de flota (TTX-247)."
+            "API REST v1, RBAC (DRIVER/PASSENGER/ADMIN), Pasarela TaxiTech Pay Sandbox "
+            "y Dashboard Web responsive con modo claro/oscuro (TTX-247)."
         ),
         version="1.0.0",
         lifespan=lifespan,
@@ -92,6 +94,7 @@ def create_app(container: Optional[AppContainer] = None) -> FastAPI:
     @app.exception_handler(RideAlreadyActiveError)
     @app.exception_handler(NoActiveRideError)
     @app.exception_handler(RideAlreadyPaidError)
+    @app.exception_handler(UserAlreadyExistsError)
     async def handle_conflict_error(_request: Request, exc: TaximeterError) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
@@ -102,6 +105,13 @@ def create_app(container: Optional[AppContainer] = None) -> FastAPI:
     async def handle_not_found_error(_request: Request, exc: RideNotFoundError) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(AuthorizationError)
+    async def handle_forbidden_error(_request: Request, exc: AuthorizationError) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
             content={"detail": str(exc)},
         )
 
@@ -161,7 +171,7 @@ def create_app(container: Optional[AppContainer] = None) -> FastAPI:
 
     @app.get("/", include_in_schema=False)
     def serve_dashboard() -> FileResponse:
-        """Sirve la aplicación web offline de cabina y gestión de flota."""
+        """Sirve la aplicación web offline de cabina, pasajero y gestión de flota."""
         return FileResponse(STATIC_DIR / "index.html")
 
     return app

@@ -209,12 +209,19 @@ taximetro/
   * `GET /api/v1/payments/sandbox-info` — Métodos, tarjetas/Bizum de prueba y propinas sugeridas para la pasarela **TaxiTech Pay**.
   * `POST /api/v1/rides/{ride_id}/pay` — Cobro de carrera finalizada (`CARD`, `BIZUM`, `CASH`) con validación Luhn/expiración/CVC, cálculo de propina y cambio (`200`, `400`, `402` en rechazo, `404`, `409`).
   * `GET /api/v1/rides/{ride_id}/payments` — Historial de transacciones/intentos de pago de la carrera.
+  * `GET /api/v1/admin/users` *(solo `ADMIN`)* — Listado de cuentas públicas (`username`, `role`, `full_name`, `created_at`, nunca `password_hash`).
+  * `POST /api/v1/admin/users` *(solo `ADMIN`)* — Alta de usuarios `DRIVER`, `PASSENGER` o `ADMIN` (`201`, `400`/`422`, `403`, `409` duplicado).
+* **Control de Acceso Basado en Roles (RBAC — `require_roles`):**
+  * Roles soportados en `UserRole`: `DRIVER` (`taxista`), `PASSENGER` (`pasajero`) y `ADMIN` (`admin`).
+  * `PASSENGER` recibe `403 Forbidden` en mutaciones de carrera (`/rides/start`, `/rides/status`, `/rides/stop`, `/rides/finish`), exportación CSV (`/rides/history/export.csv`), actualización de tarifas (`PUT /config/fares`) y gestión de usuarios (`/admin/users`).
+  * `DRIVER` recibe `403 Forbidden` en `PUT /config/fares` y `/admin/users`.
+  * Excepciones de dominio mapeadas en `app.py`: `AuthorizationError` → `403`, `UserAlreadyExistsError` → `409`.
 * **Autenticación, PCI y Protección de Credenciales (`US-08`):**
   * Hashing primario con **`Argon2id`** (`argon2-cffi`) con salt aleatorio único por usuario (y fallback `pbkdf2_sha256` en entornos bare stdlib).
   * En **TaxiTech Pay** nunca se persisten ni se registran en logs el número completo de tarjeta (PAN) ni el CVC: solo `card_brand`, `card_last4`, `authorization_code` y metadatos del recibo.
   * Tokens Bearer firmados con `HMAC-SHA256` usando `TAXITECH_SECRET_KEY`, expiración configurable y verificación estricta de firma.
   * Política de bloqueo temporal ante intentos fallidos consecutivos.
-* **Frontend Responsive y PWA Offline-Ready:** La interfaz web (`static/index.html`, `styles.css`, `app.js`) no depende de CDNs externos; funciona en redes LAN aisladas desde `320 px` hasta escritorio, incluye `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png` y `site.webmanifest`, y adapta la tabla de flota a tarjetas apiladas (`data-label`) y los modales a *bottom-sheet* en móvil.
+* **Frontend Responsive, Tema Claro/Oscuro, Botones XL y 3 Vistas por Rol:** La interfaz web (`static/index.html`, `styles.css`, `app.js`) no depende de CDNs externos; ofrece 3 tarjetas de perfil en login, toggle **Claro / Oscuro** persistido en `localStorage` (`taxitech_theme`, paleta diurna de alto contraste `[data-theme="light"]`), matriz `2×2` XL (`134–190 px`) en `#view-cabina`, vista móvil de solo lectura y pago `#view-pasajero` para `PASSENGER`, centro de control `#view-flota` con monitor en vivo y gestión de usuarios para `ADMIN`, iconos PWA (`favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png`, `site.webmanifest`), tarjetas apiladas (`data-label`) y modales *bottom-sheet* en móvil.
 
 ### 4.3 Docker y Entornos de Despliegue
 * **Dockerfile Multi-stage (`python:3.12-slim`):** La etapa `builder` instala dependencias en un entorno virtual aislado `/opt/venv`. La etapa `runtime` copia únicamente `/opt/venv`, `src/`, `config/` y `taximeter.py`.

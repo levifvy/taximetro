@@ -12,9 +12,10 @@ class RideStatus(str, Enum):
 
 
 class UserRole(str, Enum):
-    """Access control roles for operators and fleet administrators."""
+    """Access control roles for drivers, passengers, and fleet administrators."""
 
     DRIVER = "DRIVER"
+    PASSENGER = "PASSENGER"
     ADMIN = "ADMIN"
 
 
