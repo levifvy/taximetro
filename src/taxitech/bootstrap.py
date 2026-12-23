@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -58,9 +60,39 @@ def build_container(
 ) -> AppContainer:
     """Build and wire the full application container from arguments or environment variables."""
     resolved_storage = (storage or os.getenv("TAXITECH_STORAGE") or "file").strip().lower()
-    resolved_data_dir = Path(data_dir or os.getenv("TAXITECH_DATA_DIR") or "data")
-    resolved_config_path = Path(config_path or os.getenv("TAXITECH_CONFIG_PATH") or "config/config.json")
-    resolved_log_dir = Path(log_dir or os.getenv("TAXITECH_LOG_DIR") or "logs")
+    is_vercel = bool(os.getenv("VERCEL"))
+    tmp_root = Path(tempfile.gettempdir()) / "taxitech"
+
+    env_data_dir = os.getenv("TAXITECH_DATA_DIR")
+    if data_dir or env_data_dir:
+        resolved_data_dir = Path(data_dir or env_data_dir)
+    elif is_vercel:
+        resolved_data_dir = tmp_root / "data"
+    else:
+        resolved_data_dir = Path("data")
+
+    env_config_path = os.getenv("TAXITECH_CONFIG_PATH")
+    if config_path or env_config_path:
+        resolved_config_path = Path(config_path or env_config_path)
+    elif is_vercel:
+        resolved_config_path = tmp_root / "config" / "config.json"
+        bundled_config = Path("config/config.json")
+        if not resolved_config_path.exists() and bundled_config.exists():
+            try:
+                resolved_config_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(bundled_config, resolved_config_path)
+            except OSError:
+                pass
+    else:
+        resolved_config_path = Path("config/config.json")
+
+    env_log_dir = os.getenv("TAXITECH_LOG_DIR")
+    if log_dir or env_log_dir:
+        resolved_log_dir = Path(log_dir or env_log_dir)
+    elif is_vercel:
+        resolved_log_dir = tmp_root / "logs"
+    else:
+        resolved_log_dir = Path("logs")
     resolved_db_url = (
         db_url
         or os.getenv("DATABASE_URL")

@@ -1,115 +1,152 @@
 <div align="center">
-  <img src="assets/taxi-7433597_1280.jpg" alt="TaxiTech Solutions — Taxímetro Digital" width="100%" />
+  <img src="assets/taxi-7433597_1280.jpg" alt="TaxiTech Solutions — Plataforma de Taxímetro Digital" width="100%" />
 
-  # 🚕 TaxiTech Solutions — Sistema de Taxímetro Digital (`TTX-247`)
+  # 🚕 TaxiTech Solutions — Taxímetro Digital & Plataforma de Flota
 
-  [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-  [![FastAPI](https://img.shields.io/badge/FastAPI-REST%20v1-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-  [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.x-D71F00)](https://www.sqlalchemy.org/)
-  [![Security](https://img.shields.io/badge/Auth-Argon2id%20%2B%20HMAC--SHA256-10B981)](docs/guia_usuario_y_despliegue.md)
-  [![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
-  [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-  [![Estado](https://img.shields.io/badge/Estado-Fases%201--4%20Completadas-10B981)](#resumen-de-fases-e-historias-de-usuario)
+  **Sustitución integral de taxímetros físicos Hale T200 por una solución full-stack en Python con Arquitectura Hexagonal, 3 vistas específicas por rol, botones XL para pantalla de coche, modo Claro/Oscuro, pasarela de pago sandbox *TaxiTech Pay*, API REST v1 y despliegue cloud-ready.**
 
-  **Sustitución integral de los taxímetros físicos Hale T200 por una plataforma modular en Python con CLI, GUI táctil para tablet, API REST v1, Panel Web de Flota y despliegue contenerizado.**
+  <p>
+    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+" /></a>
+    <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-REST%20v1-009688?logo=fastapi&logoColor=white" alt="FastAPI" /></a>
+    <a href="https://www.sqlalchemy.org/"><img src="https://img.shields.io/badge/SQLAlchemy-2.x-D71F00" alt="SQLAlchemy 2.x" /></a>
+    <a href="#-accesos-rápidos-de-demo-e-instrumentos-de-prueba"><img src="https://img.shields.io/badge/Auth-Argon2id%20%2B%20RBAC-10B981" alt="Argon2id + RBAC" /></a>
+    <a href="#-accesos-rápidos-de-demo-e-instrumentos-de-prueba"><img src="https://img.shields.io/badge/TaxiTech%20Pay-Sandbox%20TPV-F59E0B" alt="TaxiTech Pay Sandbox" /></a>
+    <a href="#-testing-determinista"><img src="https://img.shields.io/badge/Pytest-75%2B%20Tests-0A9EDC?logo=pytest&logoColor=white" alt="Pytest" /></a>
+    <a href="vercel.json"><img src="https://img.shields.io/badge/Vercel-Fluid%20Compute-000000?logo=vercel&logoColor=white" alt="Vercel Fluid Compute" /></a>
+    <a href="docker-compose.yml"><img src="https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?logo=docker&logoColor=white" alt="Docker Compose" /></a>
+    <a href=".github/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions" /></a>
+  </p>
 
+  <p>
+    <a href="#-experiencias-por-rol">Vistas por Rol</a> ·
+    <a href="#-accesos-rápidos-de-demo-e-instrumentos-de-prueba">Credenciales y Sandbox</a> ·
+    <a href="#-arquitectura-hexagonal-visual">Arquitectura</a> ·
+    <a href="#-guía-de-despliegue-cloud--on-premise">Despliegue Cloud</a> ·
+    <a href="#-api-rest-v1">API v1</a> ·
+    <a href="docs/brifing.md">Briefing Original</a> ·
+    <a href="docs/guia_usuario_y_despliegue.md">Manual Operativo</a>
+  </p>
 </div>
 
 ---
 
-## 📚 Documentación del Proyecto
-
-| Documento | Descripción |
-| :--- | :--- |
-| **[`docs/brifing.md`](docs/brifing.md)** | **Briefing original íntegro del cliente** (copia exacta byte a byte del encargo inicial `TTX-247`). |
-| **[`ARCHITECTURE.md`](ARCHITECTURE.md)** | Arquitectura Hexagonal / Clean Architecture, árbol final del repositorio, diagramas Mermaid y justificación técnica. |
-| **[`docs/guia_usuario_y_despliegue.md`](docs/guia_usuario_y_despliegue.md)** | Manual operativo para **conductores**, **responsables de flota** e **ingenieros de despliegue/ops**. |
+> **Proyecto:** `TTX-247` — Modernización del sistema de facturación en flota · **Cliente:** TaxiTech Solutions S.L. (Madrid)  
+> **Documentación completa:** [`docs/brifing.md`](docs/brifing.md) *(briefing original byte-idéntico)* · [`ARCHITECTURE.md`](ARCHITECTURE.md) *(diseño y diagramas)* · [`docs/guia_usuario_y_despliegue.md`](docs/guia_usuario_y_despliegue.md) *(operación y despliegue)*
 
 ---
 
-## 📋 Resumen de Fases e Historias de Usuario
+## ✨ Experiencias por Rol (3 Vistas Específicas)
 
-Todas las fases incrementales y las historias de usuario (`US-01` a `US-09`) definidas en [`docs/brifing.md`](docs/brifing.md) han sido implementadas y verificadas:
+La interfaz web es **100 % responsive (`320 px` a escritorio)**, funciona **offline sin CDNs externos**, incluye **iconos PWA propios** (`favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png`, `site.webmanifest`) y ofrece **selector persistente de tema Oscuro / Claro** (`localStorage`, alto contraste diurno para el salpicadero del vehículo).
 
-| Fase | Entregable Principal | Historias de Usuario | Persistencia | Estado |
-| :--- | :--- | :--- | :--- | :---: |
-| **🟢 Fase 1** | MVP CLI interactivo con encadenamiento de carreras y cálculo en tiempo real | `US-01`, `US-02`, `US-03`, `US-04` | Memoria (`InMemoryRideRepository`) | ✅ Completada |
-| **🟡 Fase 2** | Persistencia JSON/CSV incremental, logging rotativo UTF-8 y tarifas externas sin redeploy | `US-05`, `US-06`, `US-07` | Archivos planos (`FileRideRepository`) | ✅ Completada |
-| **🟠 Fase 3** | Refactorización Clean Architecture, autenticación Argon2id y GUI táctil Tkinter para tablet | `US-08`, `US-09` | Archivos planos (`FileRideRepository` + `JsonUserRepository`) | ✅ Completada |
-| **🔴 Fase 4** | API REST v1 (FastAPI), Panel Web responsive + PWA icons, **TaxiTech Pay (Sandbox)**, SQLAlchemy 2.x y Docker Compose | `US-01` a `US-09` + Producción | Relacional (`SQLRideRepository` + `SQLPaymentRepository`: SQLite / PostgreSQL 16) | ✅ Completada |
-
-| ID | Historia de Usuario | Prioridad | Estado |
-| :--- | :--- | :---: | :---: |
-| `US-01` | Iniciar una carrera con un solo comando para empezar a cobrar desde el arranque | Must | ✅ |
-| `US-02` | Cambiar entre estado **parado** (`0.02 €/s`) y **en movimiento** (`0.05 €/s`) | Must | ✅ |
-| `US-03` | Finalizar la carrera y mostrar el importe total en euros con 2 decimales | Must | ✅ |
-| `US-04` | Encadenar nuevas carreras sin reiniciar ni cerrar la aplicación | Must | ✅ |
-| `US-05` | Consultar histórico diario, cuadre de caja y exportación CSV | Should | ✅ |
-| `US-06` | Generar logs estructurados rotativos para diagnóstico en producción | Should | ✅ |
-| `US-07` | Modificar tarifas dinámicamente en `config/config.json` sin redeploy | Should | ✅ |
-| `US-08` | Proteger el sistema con contraseña hasheada (Argon2id, cero texto plano) | Could | ✅ |
-| `US-09` | Interfaz visual con botones grandes para tablet / móvil (Tkinter + Web Cockpit) | Could | ✅ |
+| Perfil | Rol RBAC | Vista dedicada | Capacidades clave |
+| :--- | :---: | :--- | :--- |
+| **🚖 Taxista** | `DRIVER` | **Pantalla Coche XL `2×2`** (`#view-cabina` + `Mi Turno`) | Matriz táctil `2×2` extra-grande (`134–190 px` en coche/tablet, `114 px` en móvil), contador LED en vivo, indicador `● ACTIVO`, atajos `I`/`P`/`M`/`F`, recibo instantáneo, TPV **TaxiTech Pay** y resumen de su turno. |
+| **📱 Pasajero** | `PASSENGER` | **Vista Móvil del Usuario** (`#view-pasajero`) | Taxímetro de **solo lectura** sincronizado en tiempo real (`En Movimiento`, `Parado`, `Esperando viaje`), desglose de tarifa oficial EMT Madrid, banner **¡Has llegado! Pagar ahora desde tu móvil**, **Justificante Digital** (`TXP-...`) e histórico de recibos. Bloqueado por RBAC (`403`) ante cualquier mutación de carrera o administración. |
+| **🛡️ Administrador** | `ADMIN` | **Centro de Control de Flota** (`#view-flota`) | KPIs y cuadre diario, exportación CSV RFC-4180 UTF-8, **Monitor de Unidad en Vivo**, editor dinámico de tarifas (`PUT /api/v1/config/fares` sin redeploy), **Gestión de Usuarios y Roles** (`/api/v1/admin/users` sin exponer `password_hash`) y pestañas de supervisión de Cabina y Pasajero. |
 
 ---
 
-## 🏗️ Arquitectura y Estructura del Repositorio
+## 🔑 Accesos Rápidos de Demo e Instrumentos de Prueba
 
-El sistema aplica **Arquitectura Hexagonal (Ports & Adapters)** + **Clean Architecture**: el cálculo de tarifas y el ciclo de vida de la carrera son independientes de la interfaz (CLI, Tkinter, REST/Web) y del motor de persistencia (Memoria, JSON/CSV, SQLite, PostgreSQL).
+La pantalla de login incluye **3 tarjetas clicables de perfil** que autocompletan las credenciales con un solo toque (contraseñas protegidas con **Argon2id**; auto-siembra automática de las 3 cuentas al arrancar).
 
-```plaintext
-taximetro/
-├── .github/
-│   ├── ISSUE_TEMPLATE/
-│   │   └── feature.yml               # Plantilla de historias de usuario TTX-247
-│   └── workflows/
-│       └── ci.yml                    # CI GitHub Actions (Python 3.11 y 3.12)
-├── assets/
-│   └── taxi-7433597_1280.jpg         # Banner del proyecto
-├── config/
-│   ├── config.json                   # Tarifas externas recargables en caliente (US-07)
-│   └── logging.conf                  # Configuración de logging estructurado (US-06)
-├── docs/
-│   ├── brifing.md                    # Briefing original del cliente (byte-idéntico)
-│   └── guia_usuario_y_despliegue.md  # Manual operativo y de despliegue
-├── scripts/
-│   └── start.ps1                     # Lanzador rápido para Windows PowerShell
-├── src/
-│   └── taxitech/
-│       ├── bootstrap.py              # Contenedor de dependencias (AppContainer)
-│       ├── core/                     # Dominio puro (enums, exceptions, models, calculator)
-│       ├── services/                 # Casos de uso (TaximeterService, AuthService, PaymentService)
-│       ├── infrastructure/           # ConfigLoader, logger rotativo y repositorios
-│       │   └── repositories/         # base, memory_repo, file_repo, db_repo, user_repo, payment_repo
-│       └── interfaces/
-│           ├── cli/app.py            # Adaptador CLI interactivo (Fases 1-2)
-│           ├── gui/app.py            # Adaptador GUI táctil Tkinter (Fase 3)
-│           └── api/                  # Adaptador FastAPI + Frontend Web offline (Fase 4)
-│               ├── app.py            # Factory create_app(), /favicon.ico y montaje estático
-│               ├── dependencies.py   # Inyección (Taximeter/Auth/Payment) y Bearer Auth
-│               ├── routes.py         # Endpoints /api/v1/* (incl. TaxiTech Pay sandbox)
-│               ├── schemas.py        # Contratos Pydantic v2
-│               └── static/           # index.html, styles.css, app.js, favicon/PWA icons (sin CDNs)
-├── tests/
-│   ├── conftest.py                   # Fixtures compartidas y FakeClock determinista
-│   ├── unit/                         # Pruebas unitarias de cálculo, servicio, auth, config
-│   └── integration/                  # Pruebas de repositorios, API REST, CLI y GUI
-├── .dockerignore
-├── .env.example
-├── .gitignore
-├── ARCHITECTURE.md
-├── Dockerfile                        # Build multi-stage sin root + HEALTHCHECK
-├── docker-compose.yml                # Stack PostgreSQL 16 + API/Web en 1 comando
-├── Makefile                          # Atajos multiplataforma
-├── pyproject.toml                    # Empaquetado PEP 621 y config pytest
-├── requirements.txt
-└── taximeter.py                      # Punto de entrada unificado (Fases 1 a 4)
+### Cuentas por defecto
+
+| Perfil | Usuario | Contraseña | Rol | Override por entorno |
+| :--- | :--- | :--- | :---: | :--- |
+| 🚖 **Taxista (Pantalla Coche)** | `taxista` | `taxitech2025` | `DRIVER` | `TAXITECH_DEFAULT_PASSWORD` |
+| 📱 **Pasajero (Vista Móvil)** | `pasajero` | `pasajero2025` | `PASSENGER` | `TAXITECH_PASSENGER_PASSWORD` |
+| 🛡️ **Administrador (Flota)** | `admin` | `admin2025` | `ADMIN` | `TAXITECH_ADMIN_PASSWORD` |
+
+### TaxiTech Pay · Pasarela TPV Sandbox (PCI-Friendly)
+
+Soporta **Tarjeta / Contactless** (validación Luhn, expiración y CVC; solo almacena `card_last4`, nunca el PAN ni el CVC), **Bizum** y **Efectivo** (con cálculo automático de cambio y propinas rápidas `0 €`, `+0.50 €`, `+1.00 €`, `+2.00 €` o personalizada).
+
+| Método | Dato de prueba | Resultado esperado |
+| :--- | :--- | :--- |
+| **Tarjeta · Visa** | `4242 4242 4242 4242` | ✅ Aprobada (`200`, estado `PAID`) |
+| **Tarjeta · Mastercard** | `5555 5555 5555 4444` | ✅ Aprobada (`200`, estado `PAID`) |
+| **Tarjeta · Sin fondos** | `4000 0000 0000 9995` | ❌ Rechazada (`402`, `INSUFFICIENT_FUNDS`, permite reintentar) |
+| **Tarjeta · Emisor** | `4000 0000 0000 0002` | ❌ Rechazada (`402`, `ISSUER_DECLINED`, permite reintentar) |
+| **Bizum** | `612345678` | ✅ Aprobado (`200`, estado `PAID`) |
+| **Bizum** | `600000000` | ❌ Rechazado (`402`, estado `FAILED`) |
+| **Efectivo** | Importe ≥ total (+ propina) | ✅ Aprobado con **cambio a devolver** exacto |
+
+> [!WARNING]
+> En despliegues productivos reales, sobrescribe las contraseñas por defecto y configura una clave aleatoria robusta en `TAXITECH_SECRET_KEY` (ver [`.env.example`](.env.example)).
+
+---
+
+## 🏗️ Arquitectura Hexagonal Visual
+
+El dominio (cálculo exacto de tarifas, máquina de estados y modelos) está completamente desacoplado de las interfaces y de la persistencia mediante **Ports & Adapters**:
+
+```mermaid
+flowchart LR
+    subgraph UI["Adaptadores de Entrada"]
+        CLI["CLI (Fases 1-2)"]
+        GUI["Tkinter Tablet (Fase 3)"]
+        WEB["Web PWA 3 Roles (Fase 4)"]
+        API["FastAPI REST v1"]
+    end
+
+    subgraph APP["Capa de Aplicación"]
+        TAX["TaximeterService (RLock)"]
+        AUTH["AuthService (Argon2id + RBAC)"]
+        PAY["PaymentService (TaxiTech Pay)"]
+    end
+
+    subgraph DOM["Dominio Puro"]
+        CALC["FareCalculator (Decimal)"]
+        MOD["Fare / Ride / User / Tx"]
+    end
+
+    subgraph INFRA["Infraestructura"]
+        MEM["InMemory Repo"]
+        FILE["File Repo (JSON / CSV)"]
+        SQL["SQLAlchemy 2.x (SQLite / PG)"]
+        CFG["ConfigLoader + Logger UTF-8"]
+    end
+
+    WEB --> API
+    CLI --> TAX
+    GUI --> TAX
+    API --> TAX
+    API --> AUTH
+    API --> PAY
+    TAX --> CALC
+    TAX --> MOD
+    AUTH --> MOD
+    PAY --> MOD
+    TAX --> MEM
+    TAX --> FILE
+    TAX --> SQL
+    TAX --> CFG
+    PAY --> SQL
 ```
 
 ---
 
-## ⚡ Inicio Rápido
+## 🚀 Guía de Despliegue (Cloud & On-Premise)
 
-### 1. Instalación local
+| Entorno | Ficheros clave | Arranque / Características |
+| :--- | :--- | :--- |
+| **▲ Vercel Fluid Compute** | [`app.py`](app.py) + [`vercel.json`](vercel.json) + [`pyproject.toml`](pyproject.toml) | Serverless FastAPI (`entrypoint = "app:app"`, `fluid: true`, `maxDuration: 60`). Enrutamiento automático a `/tmp/taxitech` para datos, logs y copia mutable de `config.json`, logger resiliente en solo lectura y rehidratación de carrera activa. |
+| **🐳 Docker Compose (1 comando)** | [`Dockerfile`](Dockerfile) + [`docker-compose.yml`](docker-compose.yml) | Stack completo **PostgreSQL 16-alpine** (con `pg_isready`) + API/Web multi-stage bajo usuario no-root `taxitech`, `HEALTHCHECK` HTTP dinámico (`${PORT:-8000}`), volúmenes persistentes y bind-mount `./config:/app/config` para tarifas en vivo. |
+| **☁️ Render** | [`render.yaml`](render.yaml) + [`Dockerfile`](Dockerfile) | Servicio web Docker `taxitech-taximetro` con healthcheck `/api/v1/health`, soporte automático de `$PORT` y generación segura de `TAXITECH_SECRET_KEY`. |
+
+```bash
+# On-Premise / Producción local en 1 comando con PostgreSQL 16
+cp .env.example .env
+docker compose up --build -d
+```
+
+> Consulta la guía paso a paso de Vercel, Render, backups PostgreSQL y solución de problemas en [`docs/guia_usuario_y_despliegue.md`](docs/guia_usuario_y_despliegue.md).
+
+---
+
+## ⚡ Ejecución Local por Fases (`US-01` a `US-09`)
 
 ```powershell
 python -m venv .venv
@@ -117,170 +154,72 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 2. Ejecutar cualquiera de las 4 fases
-
-| Fase | Comando directo | Con `Makefile` | Con `scripts/start.ps1` (Windows) |
-| :--- | :--- | :--- | :--- |
-| **Fase 1** — CLI en memoria (sin auth) | `python taximeter.py --phase 1` | `make phase1` | `.\scripts\start.ps1 -Mode phase1` |
-| **Fase 2** — CLI + JSON/CSV + Logs + Config | `python taximeter.py --phase 2` | `make phase2` | `.\scripts\start.ps1 -Mode phase2` |
-| **Fase 3** — GUI Tablet Tkinter + Argon2id | `python taximeter.py --phase 3` | `make phase3` | `.\scripts\start.ps1 -Mode phase3` |
-| **Fase 4** — API REST + Web Dashboard + SQL | `python taximeter.py --phase 4` | `make phase4` | `.\scripts\start.ps1 -Mode phase4` |
-
-En Fase 4, abre en tu navegador:
-- **Panel Cabina & Flota (Web UI):** `http://127.0.0.1:8000/`
-- **Documentación OpenAPI / Swagger:** `http://127.0.0.1:8000/docs`
-- **Healthcheck público:** `http://127.0.0.1:8000/api/v1/health`
-
-También puedes invocar interfaces con opciones personalizadas:
-
-```powershell
-python taximeter.py cli --storage file --no-auth
-python taximeter.py gui --storage sql
-python taximeter.py api --host 0.0.0.0 --port 8000 --storage sql
-```
-
----
-
-## 🔐 Credenciales por Defecto, Roles (RBAC) y Variables de Entorno
-
-Al iniciar por primera vez, `AuthService.ensure_default_users()` crea automáticamente tres cuentas protegidas con **Argon2id** (salt aleatorio; **nunca** se almacenan contraseñas en texto plano) y auto-siembra `pasajero` en bases de datos existentes:
-
-| Usuario | Contraseña inicial | Rol | Vista principal | Variable de entorno de override |
+| Fase | Alcance | Comando directo | Windows `start.ps1` | `Makefile` |
 | :--- | :--- | :--- | :--- | :--- |
-| `taxista` | `taxitech2025` | `DRIVER` | **Pantalla del Coche Taxi** (botones XL `2×2` + `Mi Turno`) | `TAXITECH_DEFAULT_PASSWORD` |
-| `pasajero` | `pasajero2025` | `PASSENGER` | **Vista Móvil del Usuario** (solo lectura en vivo + pago TPV) | `TAXITECH_PASSENGER_PASSWORD` |
-| `admin` | `admin2025` | `ADMIN` | **Centro de Control Admin & Flota** (todo + tarifas + usuarios) | `TAXITECH_ADMIN_PASSWORD` |
+| **🟢 Fase 1** | CLI en memoria (`US-01` a `US-04`) | `python taximeter.py --phase 1` | `.\scripts\start.ps1 -Mode phase1` | `make phase1` |
+| **🟡 Fase 2** | CLI + JSON/CSV + Logs + Config (`US-05` a `US-07`) | `python taximeter.py --phase 2` | `.\scripts\start.ps1 -Mode phase2` | `make phase2` |
+| **🟠 Fase 3** | GUI Tablet Tkinter + Argon2id (`US-08`, `US-09`) | `python taximeter.py --phase 3` | `.\scripts\start.ps1 -Mode phase3` | `make phase3` |
+| **🔴 Fase 4** | FastAPI REST v1 + Web 3 Roles + TaxiTech Pay + SQL | `python taximeter.py --phase 4` | `.\scripts\start.ps1 -Mode phase4` | `make phase4` |
 
-La pantalla de login ofrece **3 tarjetas selectoras de perfil** (`Taxista`, `Pasajero`, `Administrador`) que autocompletan el formulario sin impedir el inicio de sesión manual.
-
-> [!WARNING]
-> En producción, define contraseñas robustas y una clave secreta aleatoria (`TAXITECH_SECRET_KEY`) mediante variables de entorno o un fichero `.env` (usa [`.env.example`](.env.example) como plantilla).
+*(Las Fases 1 y 2 funcionan incluso con Python stdlib puro gracias a la carga diferida de SQLAlchemy y el fallback automático `pbkdf2_sha256`.)*
 
 ---
 
-## 🌐 Endpoints API REST v1
+## 🌐 API REST v1
 
-Todos los endpoints bajo `/api/v1/` salvo `health` y `auth/login` requieren cabecera `Authorization: Bearer <token>`.
+Documentación interactiva Swagger disponible en **`/docs`** y healthcheck público en **`/api/v1/health`**.
 
-| Método | Ruta | Roles permitidos | Descripción |
+| Método | Endpoint | Roles | Descripción |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/v1/health` | Pública | Estado del servicio, almacenamiento activo, carrera en curso y tarifa vigente |
-| `POST` | `/api/v1/auth/login` | Pública | Autentica usuario/contraseña y emite token Bearer HMAC-SHA256 |
+| `GET` | `/api/v1/health` | Pública | Estado del servicio, almacenamiento, carrera activa y tarifa |
+| `POST` | `/api/v1/auth/login` | Pública | Emite token Bearer HMAC-SHA256 |
 | `POST` | `/api/v1/auth/change-password` | Todos | Cambia la contraseña del usuario autenticado |
-| `GET` | `/api/v1/rides/current` | Todos | Vista en vivo de la carrera activa (`RidePreview`) |
-| `POST` | `/api/v1/rides/start` | `DRIVER`, `ADMIN` | Inicia carrera en estado `STOPPED` (`201`, `403` si `PASSENGER`, `409` si activa) |
-| `PUT` | `/api/v1/rides/status` | `DRIVER`, `ADMIN` | Cambia el estado entre `STOPPED` y `MOVING` (`403` si `PASSENGER`) |
-| `POST` | `/api/v1/rides/stop` | `DRIVER`, `ADMIN` | Finaliza la carrera, calcula el total exacto y la persiste (`403` si `PASSENGER`) |
-| `POST` | `/api/v1/rides/finish` | `DRIVER`, `ADMIN` | Alias de `POST /api/v1/rides/stop` (`403` si `PASSENGER`) |
-| `GET` | `/api/v1/rides/history` | Todos | Histórico paginado (`target_date`, `limit`, `offset`) + resumen diario |
-| `GET` | `/api/v1/rides/history/export.csv` | `DRIVER`, `ADMIN` | Descarga CSV RFC-4180 UTF-8 filtrable por `target_date` (`403` si `PASSENGER`) |
+| `GET` | `/api/v1/rides/current` | Todos | Vista previa en vivo (`RidePreview`) |
+| `POST` | `/api/v1/rides/start` | `DRIVER`, `ADMIN` | Inicia carrera en `STOPPED` (`201` / `403` / `409`) |
+| `PUT` | `/api/v1/rides/status` | `DRIVER`, `ADMIN` | Cambia entre `STOPPED` y `MOVING` (`403` si `PASSENGER`) |
+| `POST` | `/api/v1/rides/stop` · `/finish` | `DRIVER`, `ADMIN` | Finaliza carrera, calcula total y persiste |
+| `GET` | `/api/v1/rides/history` | Todos | Histórico paginado + resumen diario |
+| `GET` | `/api/v1/rides/history/export.csv` | `DRIVER`, `ADMIN` | Exportación CSV RFC-4180 UTF-8 |
 | `GET` | `/api/v1/rides/summary` | Todos | Cuadre de caja diario (`DailySummary`) |
-| `GET` | `/api/v1/rides/{ride_id}` | Todos | Detalle de una carrera por su ID (`404` si no existe) |
-| `GET` | `/api/v1/config/fares` | Todos | Consulta la configuración tarifaria activa |
-| `PUT` | `/api/v1/config/fares` | `ADMIN` | Actualiza tarifas en vivo para las próximas carreras (`403` si `DRIVER`/`PASSENGER`) |
-| `GET` | `/api/v1/payments/sandbox-info` | Todos | Catálogo de métodos, tarjetas/Bizum de prueba y propinas sugeridas (TaxiTech Pay) |
-| `POST` | `/api/v1/rides/{ride_id}/pay` | Todos | Cobra una carrera finalizada (`CARD`, `BIZUM` o `CASH`); devuelve `200`, `400`, `402`, `404` o `409` |
-| `GET` | `/api/v1/rides/{ride_id}/payments` | Todos | Historial de transacciones/intentos de pago asociados a la carrera |
-| `GET` | `/api/v1/admin/users` | `ADMIN` | Lista usuarios registrados sin exponer `password_hash` (`403` si `DRIVER`/`PASSENGER`) |
-| `POST` | `/api/v1/admin/users` | `ADMIN` | Crea un usuario (`DRIVER`, `PASSENGER` o `ADMIN`); devuelve `201`, `400`/`422`, `403` o `409` |
+| `GET` | `/api/v1/rides/{ride_id}` | Todos | Detalle de una carrera (`404` si no existe) |
+| `GET` | `/api/v1/config/fares` | Todos | Consulta tarifa activa (`config/config.json`) |
+| `PUT` | `/api/v1/config/fares` | `ADMIN` | Actualiza tarifas en caliente para próximas carreras |
+| `GET` | `/api/v1/payments/sandbox-info` | Todos | Catálogo sandbox de tarjetas, Bizum y propinas |
+| `POST` | `/api/v1/rides/{ride_id}/pay` | Todos | Procesa cobro (`200`, `400`, `402`, `404`, `409`) |
+| `GET` | `/api/v1/rides/{ride_id}/payments` | Todos | Historial de transacciones de la carrera |
+| `GET` | `/api/v1/admin/users` | `ADMIN` | Lista usuarios públicos (sin `password_hash`) |
+| `POST` | `/api/v1/admin/users` | `ADMIN` | Crea cuenta `DRIVER`/`PASSENGER`/`ADMIN` (`201` / `409`) |
 
 ---
 
-## 💳 TaxiTech Pay · Pasarela TPV Sandbox y UI Responsive
-
-La Fase 4 incorpora una **interfaz web multi-dispositivo y PWA** (sin CDNs externos, con `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png` y `site.webmanifest`):
-
-- **Botones XL de pantalla de coche (`#view-cabina`):** matriz táctil `2×2` extra-grande (`134–190 px` en pantalla de coche/tablet/escritorio, `114 px` en móvil) con iconos SVG grandes, subtítulos de tarifa, indicador `● ACTIVO` y halo visual en `Iniciar Carrera` cuando el taxi está libre.
-- **Tema Oscuro / Claro persistente:** selector **Claro / Oscuro** tanto en login (`#login-theme-toggle`) como en la barra superior (`#theme-toggle-btn`), guardado en `localStorage` (`taxitech_theme`), con paleta de alto contraste diurno (`[data-theme="light"]`, `#f1f5f9` / `#ffffff` / `#0f172a`) y actualización de `<meta name="theme-color">`.
-- **3 vistas dedicadas por rol:** `DRIVER` (`#view-cabina` + `Mi Turno`), `PASSENGER` (`#view-pasajero` solo lectura en vivo + pago móvil y justificante digital) y `ADMIN` (`#view-flota` + monitor en vivo + gestión de usuarios `/api/v1/admin/users`, más pestañas de supervisión).
-- **Diseño adaptativo:** optimizado desde móviles (`320 px`), paneles divididos (`520–880 px`), tablets (`768–1024 px`) y escritorio (`1280 px+`). Incluye barra superior compacta con pestañas segmentadas, tipografía fluida `clamp()`, tabla de flota convertida en tarjetas apiladas (`data-label`) en pantallas estrechas y modales tipo *bottom-sheet*.
-- **Pasarela Sandbox (PCI-friendly):** enmascara tarjetas conservando solo `card_last4` y nunca almacena ni registra en logs el PAN completo ni el CVC. Soporta propinas (`0 €`, `+0.50 €`, `+1.00 €`, `+2.00 €` o importe personalizado) y cálculo automático de cambio en efectivo.
-
-| Método | Dato de prueba | Resultado esperado |
-| :--- | :--- | :--- |
-| **Tarjeta (Visa)** | `4242 4242 4242 4242` | ✅ Aprobada (`200`, estado `PAID`) |
-| **Tarjeta (Mastercard)** | `5555 5555 5555 4444` | ✅ Aprobada (`200`, estado `PAID`) |
-| **Tarjeta (Sin fondos)** | `4000 0000 0000 9995` | ❌ Rechazada (`402`, `INSUFFICIENT_FUNDS`) |
-| **Tarjeta (Denegada)** | `4000 0000 0000 0002` | ❌ Rechazada (`402`, `ISSUER_DECLINED`) |
-| **Bizum** | `612345678` | ✅ Aprobado (`200`, estado `PAID`) |
-| **Bizum** | `600000000` | ❌ Rechazado (`402`, estado `FAILED`) |
-| **Efectivo** | Importe ≥ total (+ propina) | ✅ Aprobado con cálculo exacto de cambio |
-
----
-
-## ⚙️ Configuración Dinámica de Tarifas (`US-07`)
-
-Las tarifas vigentes de la Zona EMT Madrid se externalizan en [`config/config.json`](config/config.json):
-
-```json
-{
-  "stopped_rate": 0.02,
-  "moving_rate": 0.05,
-  "currency": "EUR",
-  "speed_threshold_kmh": 20.0
-}
-```
-
-- **Sin redeploy:** editar `config/config.json` (o usar `PUT /api/v1/config/fares`) aplica la nueva tarifa automáticamente a la **siguiente carrera**.
-- **Inmutabilidad de carreras en curso:** cada carrera toma una instantánea (*snapshot*) de su `Fare` al iniciar, garantizando consistencia de facturación ante cambios de tarifa en medio de un trayecto.
-
----
-
-## 🐳 Despliegue de Producción en 1 Comando (Docker Compose)
-
-```bash
-cp .env.example .env   # Opcional: personaliza contraseñas y secretos
-docker compose up --build -d
-```
-
-Este comando levanta:
-- **`taxitech-db` (`postgres:16-alpine`)**: base de datos relacional con healthcheck `pg_isready` y volumen persistente `taxitech_pgdata`.
-- **`taxitech-app` (build multi-stage `python:3.12-slim`)**: API REST v1 + Dashboard Web ejecutándose bajo usuario no-root `taxitech`, con `HEALTHCHECK` HTTP y volúmenes persistentes `taxitech_data` (`/app/data`), `taxitech_logs` (`/app/logs`) y bind-mount `./config:/app/config` para cambios de tarifa en vivo.
-
-Comandos útiles:
-
-```bash
-docker compose ps
-docker compose logs -f
-docker compose down        # Detiene el stack conservando datos y logs
-```
-
----
-
-## 🧪 Pruebas Automatizadas
-
-La suite de `pytest` utiliza un reloj monotónico simulado (`FakeClock`) para pruebas deterministas instantáneas sin `time.sleep()`:
+## 🧪 Testing Determinista
 
 ```powershell
 python -m pytest -v
 ```
 
-Cubre:
-- Cálculo exacto con `Decimal` y redondeo `ROUND_HALF_UP` (tarifas EMT Madrid y casos límite).
-- Máquina de estados y encadenamiento de carreras en `TaximeterService`.
-- Hashing `Argon2id`, tokens HMAC-SHA256, cambio de contraseña y bloqueo por fuerza bruta.
-- `ConfigLoader` dinámico (con fallback ante JSON corrupto) y logging rotativo UTF-8.
-- Persistencia entre reinicios en memoria, JSON/CSV y SQLite/SQLAlchemy.
-- Endpoints REST v1 (códigos HTTP, autenticación `401`, exportación CSV, actualización de tarifas).
-- Flujos completos en `CLIApp` y `TaximeterGUI` (Tkinter).
+La suite utiliza `FakeClock` (cero `time.sleep()`), `tmp_path` con cierre limpio de motores SQLite y cubre:
+- Cálculo exacto EMT Madrid (`Decimal` + `ROUND_HALF_UP`), transiciones, encadenamiento e inmutabilidad de tarifa.
+- Autenticación `Argon2id`, fallback `pbkdf2_sha256`, lockout, RBAC (`403`) y gestión de usuarios (`ADMIN`).
+- Pasarela **TaxiTech Pay** (Luhn, expiración, CVC, Visa/Mastercard, rechazos `402`, Bizum, efectivo, enmascarado PCI).
+- Auto-migración idempotente de bases SQLite heredadas y repositorios `InMemory` / `File` / `SQL`.
+- Entorno **Vercel** (`/tmp/taxitech`), entrypoint `app.py` y rehidratación de carrera activa.
+- Flujos completos de **CLI**, **Tkinter GUI**, **API REST v1** y activos PWA/favicon.
 
 ---
 
-## 🧠 Decisiones Técnicas y Conventional Commits
+## 🧠 Decisiones de Ingeniería
 
-| Área | Decisión | Justificación |
+| Área | Decisión | Por qué importa |
 | :--- | :--- | :--- |
-| **Medición temporal** | `time.monotonic()` | Inmune a saltos del reloj del sistema o ajustes NTP durante una carrera. |
-| **Precisión monetaria** | `Decimal` + `ROUND_HALF_UP` (`0.01`) | Elimina errores de punto flotante binario (`0.1 + 0.2`) en cobros legales. |
-| **Seguridad** | `Argon2id` + `HMAC-SHA256` | Estándar moderno resistente a GPU/ASIC con salt único; tokens firmados con expiración y `hmac.compare_digest`. |
-| **Persistencia** | Patrón Repositorio + SQLAlchemy 2.x | Permite evolucionar de memoria -> JSON/CSV -> SQLite -> PostgreSQL sin alterar el dominio. |
-| **Frontend Web** | HTML/CSS/JS nativo sin CDNs | Funciona al 100% offline dentro de la red LAN del vehículo. |
-| **Contenedores** | Multi-stage + usuario no-root | Imagen ligera, menor superficie de ataque, persistencia garantizada en volúmenes. |
-
-El repositorio sigue la convención [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/) (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `ci:`).
+| **Precisión legal** | `time.monotonic()` + `Decimal` (`ROUND_HALF_UP`) | Inmune a ajustes NTP y errores de coma flotante binaria (`IEEE 754`). |
+| **Tarifas en vivo** | `config/config.json` + snapshot por carrera | Permite cambiar precios sin redeploy (`US-07`) sin alterar carreras en curso. |
+| **Seguridad** | `Argon2id` + `HMAC-SHA256` + RBAC + PCI masking | Cero contraseñas en texto plano, cero PAN/CVC persistido, aislamiento real entre roles. |
+| **Cloud & Serverless** | Lazy imports + `/tmp` fallback + rehidratación | Funciona tanto en Python stdlib puro como en Vercel Fluid Compute, Render y Docker Compose. |
+| **Calidad & Proceso** | `pytest` + GitHub Actions CI + Conventional Commits | Verificación automatizada en Python 3.11 y 3.12 con historial trazable. |
 
 ---
 
 <div align="center">
-  <sub>TaxiTech Solutions S.L. — Proyecto <code>TTX-247</code> · Backend Squad</sub>
+  <sub>TaxiTech Solutions S.L. · Proyecto <code>TTX-247</code> · Backend Squad</sub>
 </div>

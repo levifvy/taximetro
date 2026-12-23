@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: taxitech-taximetro
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: TAXITECH_STORAGE
+        value: sql
+      - key: TAXITECH_CONFIG_PATH
+        value: /app/config/config.json
+      - key: TAXITECH_DATA_DIR
+        value: /app/data
+      - key: TAXITECH_LOG_DIR
+        value: /app/logs
+      - key: TAXITECH_SECRET_KEY
+        generateValue: true
+      - key: TAXITECH_DEFAULT_PASSWORD
+        value: taxitech2025
+      - key: TAXITECH_PASSENGER_PASSWORD
+        value: pasajero2025
+      - key: TAXITECH_ADMIN_PASSWORD
+        value: admin2025

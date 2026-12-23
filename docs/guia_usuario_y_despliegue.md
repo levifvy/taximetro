@@ -203,6 +203,22 @@ docker compose logs -f taxitech-app
 > [!TIP]
 > En servidores Linux, si el usuario desea actualizar tarifas desde el panel web escribiendo en `./config/config.json`, asegúrate de que el directorio `./config` en el host tenga permisos de escritura para el UID/GID `1000` (usuario `taxitech` dentro del contenedor).
 
+### 3.2.1 Despliegue en Vercel (Fluid Compute Serverless)
+
+El repositorio está listo para despliegue directo desde GitHub en **Vercel**:
+
+1. Importa el repositorio en Vercel (detecta automáticamente `framework: "fastapi"` desde [`vercel.json`](../vercel.json) y `entrypoint = "app:app"` en [`pyproject.toml`](../pyproject.toml)).
+2. Configura las variables de entorno recomendadas en *Project Settings → Environment Variables*:
+   - `TAXITECH_STORAGE=sql` (por defecto usa SQLite en `/tmp/taxitech/data/taxitech.db`; en producción puedes pasar una `DATABASE_URL` de PostgreSQL administrado).
+   - `TAXITECH_SECRET_KEY`: clave aleatoria segura (`>= 32` bytes).
+   - Opcional: `TAXITECH_DEFAULT_PASSWORD`, `TAXITECH_PASSENGER_PASSWORD`, `TAXITECH_ADMIN_PASSWORD`.
+3. Al detectar `VERCEL=1`, el sistema redirige automáticamente datos, logs y una copia editable de `config.json` a `/tmp/taxitech/`, omite el manejador de archivo del logger si el filesystem es de solo lectura y **rehidrata la carrera activa** entre invocaciones serverless.
+
+### 3.2.2 Despliegue en Render (Docker Blueprint)
+
+1. En Render, selecciona **New → Blueprint** y apunta a este repositorio (`render.yaml` define el servicio `taxitech-taximetro`).
+2. Render construye el [`Dockerfile`](../Dockerfile), respeta automáticamente la variable dinámica `$PORT`, valida el estado mediante `GET /api/v1/health` y genera `TAXITECH_SECRET_KEY` automáticamente.
+
 ### 3.3 Logs y observabilidad (`US-06`)
 
 - En local: `logs/taxitech.log` (UTF-8 con rotación automática).

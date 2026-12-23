@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import threading
 import time
 import uuid
@@ -31,6 +32,7 @@ class TaximeterService:
         config_loader: Optional[ConfigLoader] = None,
         fare: Optional[Fare] = None,
         clock: Callable[[], float] = time.monotonic,
+        rehydrate_active: Optional[bool] = None,
     ) -> None:
         self.repository = repository
         self.config_loader = config_loader
@@ -44,7 +46,32 @@ class TaximeterService:
         self._lock = threading.RLock()
         self.current_ride: Optional[Ride] = None
         self._segment_start: Optional[float] = None
+        self._rehydrate_active = (
+            bool(os.getenv("VERCEL") or os.getenv("TAXITECH_REHYDRATE_ACTIVE"))
+            if rehydrate_active is None
+            else bool(rehydrate_active)
+        )
         self._logger = get_logger("taxitech.service")
+        self._rehydrate_if_needed()
+
+    def _rehydrate_if_needed(self) -> None:
+        """Restore the newest active ride from persistence when running in serverless mode."""
+        if not self._rehydrate_active:
+            return
+        with self._lock:
+            if self.current_ride is not None:
+                return
+            candidates = self.repository.list_all(only_finished=False, limit=5)
+            for ride in candidates:
+                if ride.status in (RideStatus.STOPPED, RideStatus.MOVING):
+                    self.current_ride = copy.deepcopy(ride)
+                    self._segment_start = self._clock()
+                    self._logger.info(
+                        "Carrera activa rehidratada desde persistencia: id=%s status=%s",
+                        ride.ride_id,
+                        ride.status.value,
+                    )
+                    break
 
     def _compute_accumulated(self, ride: Ride, now: float) -> tuple[float, float]:
         elapsed = max(0.0, now - self._segment_start) if self._segment_start is not None else 0.0
@@ -68,6 +95,8 @@ class TaximeterService:
     def start_ride(self, driver_username: str = "taxista") -> Ride:
         """Start a new ride in STOPPED state using the latest valid fare configuration."""
         with self._lock:
+            if self.current_ride is None:
+                self._rehydrate_if_needed()
             if self.current_ride is not None:
                 self._logger.warning(
                     "Intento de iniciar carrera con una carrera activa (%s).",
@@ -104,6 +133,8 @@ class TaximeterService:
     def change_status(self, new_status: RideStatus) -> Ride:
         """Transition active ride between STOPPED and MOVING (idempotent on same status)."""
         with self._lock:
+            if self.current_ride is None:
+                self._rehydrate_if_needed()
             if self.current_ride is None:
                 self._logger.warning("Intento de cambio de estado sin carrera activa.")
                 raise NoActiveRideError("No hay ninguna carrera activa.")
@@ -147,6 +178,8 @@ class TaximeterService:
         """Finalize active ride, persist exact total fare, and return the receipt snapshot."""
         with self._lock:
             if self.current_ride is None:
+                self._rehydrate_if_needed()
+            if self.current_ride is None:
                 self._logger.warning("Intento de finalizar carrera sin carrera activa.")
                 raise NoActiveRideError("No hay ninguna carrera activa para finalizar.")
 
@@ -178,6 +211,8 @@ class TaximeterService:
     def get_current_preview(self) -> Optional[RidePreview]:
         """Return a non-mutating live preview of the active ride, or None if idle."""
         with self._lock:
+            if self.current_ride is None:
+                self._rehydrate_if_needed()
             if self.current_ride is None:
                 return None
 
