@@ -6,6 +6,10 @@
   **Sustitución integral de taxímetros físicos Hale T200 por una solución full-stack en Python con Arquitectura Hexagonal, 3 vistas específicas por rol, botones XL para pantalla de coche, modo Claro/Oscuro, pasarela de pago sandbox *TaxiTech Pay*, API REST v1 y despliegue cloud-ready.**
 
   <p>
+    <a href="https://taxitech-taximetro.vercel.app"><img src="https://img.shields.io/badge/🚀%20Demo%20en%20Producción-LIVE%20en%20Vercel-10B981?style=for-the-badge&logo=vercel&logoColor=white" alt="Demo en Producción — Vercel" /></a>
+  </p>
+
+  <p>
     <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+" /></a>
     <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-REST%20v1-009688?logo=fastapi&logoColor=white" alt="FastAPI" /></a>
     <a href="https://www.sqlalchemy.org/"><img src="https://img.shields.io/badge/SQLAlchemy-2.x-D71F00" alt="SQLAlchemy 2.x" /></a>
@@ -18,6 +22,7 @@
   </p>
 
   <p>
+    <a href="https://taxitech-taximetro.vercel.app"><strong>Demo en Vivo</strong></a> ·
     <a href="#-experiencias-por-rol">Vistas por Rol</a> ·
     <a href="#-accesos-rápidos-de-demo-e-instrumentos-de-prueba">Credenciales y Sandbox</a> ·
     <a href="#-arquitectura-hexagonal-visual">Arquitectura</a> ·
@@ -129,6 +134,11 @@ flowchart LR
 ---
 
 ## 🚀 Guía de Despliegue (Cloud & On-Premise)
+
+> **🌐 Producción en vivo (Vercel Fluid Compute):**
+> - **App Web (3 Roles + TaxiTech Pay):** [`https://taxitech-taximetro.vercel.app/`](https://taxitech-taximetro.vercel.app/)
+> - **Swagger / OpenAPI Interactiva:** [`https://taxitech-taximetro.vercel.app/docs`](https://taxitech-taximetro.vercel.app/docs)
+> - **Healthcheck Público:** [`https://taxitech-taximetro.vercel.app/api/v1/health`](https://taxitech-taximetro.vercel.app/api/v1/health)
 
 | Entorno | Ficheros clave | Arranque / Características |
 | :--- | :--- | :--- |
