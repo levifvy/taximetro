@@ -62,9 +62,24 @@ Con el servidor API/Web activo (local o en Docker), abre desde cualquier disposi
 http://<IP_DEL_SERVIDOR>:8000/
 ```
 
-- No requiere conexión a internet ni CDNs externos.
+- No requiere conexión a internet ni CDNs externos; incluye iconos propios y manifiesto PWA (`favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png`, `site.webmanifest`) para anclarla en la pantalla de inicio de la tablet o móvil.
+- Interfaz adaptada de forma continua desde móviles de `320 px` y paneles divididos (`520–880 px`) hasta tablets (`768–1024 px`) y escritorio (`1280 px+`), con botonera táctil `2×2`, tipografía fluida y barra superior compacta.
 - El contador visual se actualiza suavemente cada 250 ms y se sincroniza con el backend cada 1.5 s.
-- Al pulsar **Finalizar y Cobrar** se muestra la tarjeta de recibo con el desglose completo (tiempo parado, tiempo en movimiento, tarifa aplicada e importe final) y un botón de un toque para **Nueva Carrera**.
+- Al pulsar **Finalizar y Cobrar** se muestra la tarjeta de recibo con el desglose completo (tiempo parado, tiempo en movimiento, tarifa aplicada e importe final), un acceso directo a **Cobrar con Pasarela TaxiTech Pay** y el botón de un toque para **Nueva Carrera**.
+
+### 1.5 Cobro con TaxiTech Pay · Pasarela TPV Sandbox
+
+Desde el recibo tras finalizar la carrera o desde las filas de la tabla de **Flota & Cuadre de Caja** (`Cobrar` / `Ver Ticket`) puedes abrir el modal **TaxiTech Pay** (`MODO PRUEBA · SANDBOX`):
+
+- **Propinas rápidas:** `0 €`, `+0.50 €`, `+1.00 €`, `+2.00 €` o importe personalizado (el total se recalcula en tiempo real).
+- **Tarjeta / Contactless:** vista previa dinámica de la tarjeta, validación Luhn/expiración/CVC y enmascarado PCI (solo se guarda `card_last4`). Chips rápidos de prueba:
+  - `4242 4242 4242 4242` (Visa) → **Aprobada** (`200`)
+  - `5555 5555 5555 4444` (Mastercard) → **Aprobada** (`200`)
+  - `4000 0000 0000 9995` → **Sin fondos** (`402`, `INSUFFICIENT_FUNDS`, permite reintentar)
+  - `4000 0000 0000 0002` → **Denegada por emisor** (`402`, `ISSUER_DECLINED`, permite reintentar)
+- **Bizum:** validación de móvil español de 9 dígitos (`6`/`7`) con chips rápidos (`612345678` aprobado / `600000000` rechazado).
+- **Efectivo:** botones rápidos (`Exacto`, `5 €`, `10 €`, `20 €`, `50 €`) con cálculo automático de **Cambio a devolver**.
+- Al aprobarse, se emite un comprobante con código `TXP-...` y `AUTH-...` y se actualizan de inmediato los badges de estado (`PAGADO · VISA •••• 4242`, `BIZUM`, `EFECTIVO`, `PENDIENTE`, `RECHAZADO`) tanto en Cabina como en Flota.
 
 ---
 

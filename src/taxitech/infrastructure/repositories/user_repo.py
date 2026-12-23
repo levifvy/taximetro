@@ -8,32 +8,61 @@ import threading
 from abc import ABC, abstractmethod
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
-
-from sqlalchemy import DateTime, String, select
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from typing import TYPE_CHECKING, Any, Optional
 
 from taxitech.core.enums import UserRole
 from taxitech.core.models import User
-from taxitech.infrastructure.repositories.db_repo import _create_db_engine
 from taxitech.infrastructure.repositories.file_repo import _atomic_write_text
 
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
 
-class _UserBase(DeclarativeBase):
-    """Declarative base for user persistence tables."""
+_SQL_USER_COMPONENTS: Optional[tuple[Any, Any, Any, Any, Any]] = None
+_SQL_COMPONENTS_LOCK = threading.RLock()
 
 
-class UserRecord(_UserBase):
-    """ORM model storing operator credentials (hashes only) and roles."""
+def _get_sql_user_components() -> tuple[Any, Any, Any, Any, Any]:
+    """Lazily import SQLAlchemy and build UserRecord ORM metadata."""
+    global _SQL_USER_COMPONENTS
+    if _SQL_USER_COMPONENTS is not None:
+        return _SQL_USER_COMPONENTS
 
-    __tablename__ = "users"
+    with _SQL_COMPONENTS_LOCK:
+        if _SQL_USER_COMPONENTS is not None:
+            return _SQL_USER_COMPONENTS
+        try:
+            from sqlalchemy import DateTime, String, select
+            from sqlalchemy.orm import DeclarativeBase, Session, mapped_column
+        except ImportError as exc:
+            raise RuntimeError(
+                "SQLAlchemy no está instalado. Instale las dependencias "
+                "('pip install SQLAlchemy') o use almacenamiento 'file' o 'memory'."
+            ) from exc
 
-    username: Mapped[str] = mapped_column(String(64), primary_key=True)
-    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
-    role: Mapped[str] = mapped_column(String(20), nullable=False, default=UserRole.DRIVER.value)
-    full_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Conductor TaxiTech")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+        from taxitech.infrastructure.repositories.db_repo import _create_db_engine
+
+        class _UserBase(DeclarativeBase):
+            """Declarative base for user persistence tables."""
+
+        class UserRecord(_UserBase):
+            """ORM model storing operator credentials (hashes only) and roles."""
+
+            __tablename__ = "users"
+
+            username = mapped_column(String(64), primary_key=True)
+            password_hash = mapped_column(String(256), nullable=False)
+            role = mapped_column(String(20), nullable=False, default=UserRole.DRIVER.value)
+            full_name = mapped_column(String(120), nullable=False, default="Conductor TaxiTech")
+            created_at = mapped_column(DateTime, nullable=False, default=datetime.now)
+
+        _SQL_USER_COMPONENTS = (Session, select, _UserBase, UserRecord, _create_db_engine)
+        return _SQL_USER_COMPONENTS
+
+
+def __getattr__(name: str) -> Any:
+    if name == "UserRecord":
+        return _get_sql_user_components()[3]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class UserRepository(ABC):
@@ -116,25 +145,28 @@ class SQLUserRepository(UserRepository):
         db_url: str = "sqlite:///data/taxitech.db",
         engine: Optional[Engine] = None,
     ) -> None:
+        _, _, user_base, _, create_db_engine = _get_sql_user_components()
         self.db_url = db_url
-        self.engine = engine if engine is not None else _create_db_engine(db_url)
-        _UserBase.metadata.create_all(self.engine)
+        self.engine = engine if engine is not None else create_db_engine(db_url)
+        user_base.metadata.create_all(self.engine)
 
     def save(self, user: User) -> None:
-        record = UserRecord(
+        session_cls, _, _, user_record_cls, _ = _get_sql_user_components()
+        record = user_record_cls(
             username=user.username,
             password_hash=user.password_hash,
             role=user.role.value if isinstance(user.role, UserRole) else str(user.role),
             full_name=user.full_name,
             created_at=user.created_at,
         )
-        with Session(self.engine) as session:
+        with session_cls(self.engine) as session:
             session.merge(record)
             session.commit()
 
     def get_by_username(self, username: str) -> Optional[User]:
-        with Session(self.engine) as session:
-            record = session.get(UserRecord, username)
+        session_cls, _, _, user_record_cls, _ = _get_sql_user_components()
+        with session_cls(self.engine) as session:
+            record = session.get(user_record_cls, username)
             if record is None:
                 return None
             return User(
@@ -146,8 +178,9 @@ class SQLUserRepository(UserRepository):
             )
 
     def list_all(self) -> list[User]:
-        stmt = select(UserRecord).order_by(UserRecord.username.asc())
-        with Session(self.engine) as session:
+        session_cls, select_fn, _, user_record_cls, _ = _get_sql_user_components()
+        stmt = select_fn(user_record_cls).order_by(user_record_cls.username.asc())
+        with session_cls(self.engine) as session:
             records = session.scalars(stmt).all()
             return [
                 User(

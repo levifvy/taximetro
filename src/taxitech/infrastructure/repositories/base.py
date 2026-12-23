@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
-from taxitech.core.enums import RideStatus
+from taxitech.core.enums import PaymentStatus, RideStatus
 from taxitech.core.models import DailySummary, Ride
 
 _TWO_DECIMALS = Decimal("0.01")
@@ -27,6 +27,10 @@ CSV_HEADERS = [
     "moving_rate",
     "currency",
     "total_cost",
+    "payment_status",
+    "payment_method",
+    "payment_reference",
+    "tip_amount",
 ]
 
 
@@ -86,6 +90,14 @@ def format_rides_csv(rides: list[Ride]) -> str:
                 f"{float(ride.fare.moving_rate):.4f}",
                 ride.fare.currency,
                 f"{float(ride.total_cost):.2f}",
+                (
+                    ride.payment_status.value
+                    if isinstance(ride.payment_status, PaymentStatus)
+                    else str(ride.payment_status)
+                ),
+                ride.payment_method or "",
+                ride.payment_reference or "",
+                f"{float(ride.tip_amount):.2f}",
             ]
         )
     return buffer.getvalue()

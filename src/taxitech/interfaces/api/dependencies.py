@@ -11,6 +11,7 @@ from taxitech.bootstrap import AppContainer
 from taxitech.core.exceptions import AuthenticationError
 from taxitech.core.models import User
 from taxitech.services.auth import AuthService
+from taxitech.services.payment import PaymentService
 from taxitech.services.taximeter import TaximeterService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -39,6 +40,13 @@ def get_auth_service(
 ) -> AuthService:
     """Devuelve el servicio de autenticación activo."""
     return container.auth_service
+
+
+def get_payment_service(
+    container: AppContainer = Depends(get_container),
+) -> PaymentService:
+    """Devuelve el servicio de pasarela de pago sandbox activo."""
+    return container.payment_service
 
 
 def get_current_user(

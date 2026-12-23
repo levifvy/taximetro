@@ -6,11 +6,11 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import DateTime, Float, String, create_engine, select
+from sqlalchemy import DateTime, Float, String, create_engine, inspect, select, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from taxitech.core.enums import RideStatus
+from taxitech.core.enums import PaymentStatus, RideStatus
 from taxitech.core.models import DailySummary, Fare, Ride
 from taxitech.infrastructure.repositories.base import RideRepository, compute_daily_summary
 
@@ -37,6 +37,34 @@ class RideRecord(_RideBase):
     currency: Mapped[str] = mapped_column(String(10), nullable=False, default="EUR")
     speed_threshold_kmh: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    payment_status: Mapped[str] = mapped_column(String(20), nullable=False, default=PaymentStatus.PENDING.value)
+    payment_method: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    payment_reference: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    tip_amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+
+_RIDE_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("payment_status", "VARCHAR(20) NOT NULL DEFAULT 'PENDING'"),
+    ("payment_method", "VARCHAR(20)"),
+    ("payment_reference", "VARCHAR(64)"),
+    ("paid_at", "TIMESTAMP"),
+    ("tip_amount", "FLOAT NOT NULL DEFAULT 0.0"),
+)
+
+
+def _ensure_ride_columns(engine: Engine) -> None:
+    """Idempotently add payment columns to legacy rides tables without dropping data."""
+    inspector = inspect(engine)
+    if not inspector.has_table("rides"):
+        return
+    existing = {col["name"] for col in inspector.get_columns("rides")}
+    missing = [(name, ddl) for name, ddl in _RIDE_MIGRATION_COLUMNS if name not in existing]
+    if not missing:
+        return
+    with engine.begin() as conn:
+        for col_name, col_ddl in missing:
+            conn.execute(text(f"ALTER TABLE rides ADD COLUMN {col_name} {col_ddl}"))
 
 
 def ensure_sqlite_parent_dir(db_url: str) -> None:
@@ -70,6 +98,11 @@ def _to_domain(record: RideRecord) -> Ride:
         total_cost=float(record.total_cost),
         driver_username=record.driver_username,
         created_at=record.created_at,
+        payment_status=PaymentStatus(record.payment_status or PaymentStatus.PENDING.value),
+        payment_method=record.payment_method,
+        payment_reference=record.payment_reference,
+        paid_at=record.paid_at,
+        tip_amount=float(record.tip_amount or 0.0),
     )
 
 
@@ -88,6 +121,15 @@ def _to_record(ride: Ride) -> RideRecord:
         currency=ride.fare.currency,
         speed_threshold_kmh=float(ride.fare.speed_threshold_kmh),
         created_at=ride.created_at,
+        payment_status=(
+            ride.payment_status.value
+            if isinstance(ride.payment_status, PaymentStatus)
+            else str(ride.payment_status)
+        ),
+        payment_method=ride.payment_method,
+        payment_reference=ride.payment_reference,
+        paid_at=ride.paid_at,
+        tip_amount=float(ride.tip_amount or 0.0),
     )
 
 
@@ -102,6 +144,7 @@ class SQLRideRepository(RideRepository):
         self.db_url = db_url
         self.engine = engine if engine is not None else _create_db_engine(db_url)
         _RideBase.metadata.create_all(self.engine)
+        _ensure_ride_columns(self.engine)
 
     def save(self, ride: Ride) -> None:
         with Session(self.engine) as session:

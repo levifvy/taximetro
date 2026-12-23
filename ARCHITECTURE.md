@@ -47,6 +47,7 @@ El sistema implementa una **Arquitectura Hexagonal (Ports & Adapters)** combinad
                |                                                       |
                |  - TaximeterService (Orquestación thread-safe RLock)  |
                |  - AuthService (Argon2id + HMAC-SHA256 + lockout)     |
+               |  - PaymentService (TaxiTech Pay Sandbox TPV)        |
                |  - AppContainer / bootstrap.py (Composition Root)     |
                +--------------------------+----------------------------+
                                           |
@@ -111,24 +112,26 @@ taximetro/
 │       ├── core/                        # CAPA DE DOMINIO
 │       │   ├── __init__.py
 │       │   ├── calculator.py            # FareCalculator (Decimal + ROUND_HALF_UP)
-│       │   ├── enums.py                 # RideStatus y UserRole
-│       │   ├── exceptions.py            # Jerarquía TaximeterError
-│       │   └── models.py                # Fare, Ride, RidePreview, DailySummary, User
+│       │   ├── enums.py                 # RideStatus, UserRole, PaymentMethod, PaymentStatus
+│       │   ├── exceptions.py            # Jerarquía TaximeterError / PaymentError
+│       │   └── models.py                # Fare, Ride, RidePreview, DailySummary, User, PaymentTransaction
 │       ├── services/                    # CAPA DE APLICACIÓN
 │       │   ├── __init__.py
 │       │   ├── auth.py                  # PasswordHasher (Argon2id) + AuthService
+│       │   ├── payment.py               # PaymentService (Luhn, Bizum, Efectivo, Sandbox)
 │       │   └── taximeter.py             # TaximeterService (RLock + reloj monotónico)
 │       ├── infrastructure/              # CAPA DE INFRAESTRUCTURA
 │       │   ├── __init__.py
 │       │   ├── config.py                # ConfigLoader dinámico con fallback seguro
 │       │   ├── logger.py                # setup_logger / get_logger rotativo UTF-8
 │       │   └── repositories/
-│       │       ├── __init__.py
-│       │       ├── base.py              # Contratos ABC (RideRepository, UserRepository)
+│       │       ├── __init__.py          # Exports stdlib + carga lazy de repos SQL
+│       │       ├── base.py              # Contratos ABC y format_rides_csv() unificado
 │       │       ├── memory_repo.py       # InMemoryRideRepository (Fase 1)
 │       │       ├── file_repo.py         # FileRideRepository JSON/CSV (Fases 2-3)
-│       │       ├── db_repo.py           # SQLRideRepository SQLAlchemy 2.x (Fase 4)
-│       │       └── user_repo.py         # JsonUserRepository / SQLUserRepository
+│       │       ├── db_repo.py           # SQLRideRepository SQLAlchemy 2.x + auto-migración
+│       │       ├── payment_repo.py      # InMemory / File / SQLPaymentRepository
+│       │       └── user_repo.py         # JsonUserRepository / SQLUserRepository (lazy)
 │       └── interfaces/                  # ADAPTADORES DE ENTRADA
 │           ├── __init__.py
 │           ├── cli/
@@ -139,14 +142,19 @@ taximetro/
 │           │   └── app.py               # TaximeterGUI Tkinter para tablet (Fase 3)
 │           └── api/
 │               ├── __init__.py
-│               ├── app.py               # FastAPI factory create_app() y estáticos
+│               ├── app.py               # FastAPI factory create_app(), /favicon.ico y estáticos
 │               ├── dependencies.py      # Dependencias FastAPI y Bearer Auth
-│               ├── routes.py            # Endpoints REST /api/v1/*
+│               ├── routes.py            # Endpoints REST /api/v1/* (carreras, pagos, flota)
 │               ├── schemas.py           # Esquemas de validación Pydantic v2
 │               └── static/
-│                   ├── index.html       # UI Cabina y Panel de Flota (sin CDN)
-│                   ├── styles.css       # Tema oscuro de alto contraste responsive
-│                   └── app.js           # Cliente SPA conectado a API REST v1
+│                   ├── index.html       # UI Cabina, TaxiTech Pay y Flota (sin CDN)
+│                   ├── styles.css       # Tema oscuro responsive (320px a desktop)
+│                   ├── app.js           # Cliente SPA conectado a API REST v1
+│                   ├── favicon.ico      # Favicon clásico multi-resolución
+│                   ├── favicon.svg      # Icono vectorial
+│                   ├── apple-touch-icon.png # Icono iOS
+│                   ├── icon-192.png     # Icono PWA
+│                   └── site.webmanifest # Manifiesto PWA offline-ready
 ├── tests/
 │   ├── __init__.py
 │   ├── conftest.py                      # FakeClock y fixtures aisladas con tmp_path
@@ -198,12 +206,15 @@ taximetro/
   * `GET /api/v1/rides/summary` — Cuadre de caja diario por fecha.
   * `GET /api/v1/rides/{ride_id}` — Detalle de carrera por identificador (`200` / `404`).
   * `GET /api/v1/config/fares` y `PUT /api/v1/config/fares` — Consulta y actualización en caliente de tarifas.
-* **Autenticación y Protección de Credenciales (`US-08`):**
-  * Hashing primario con **`Argon2id`** (`argon2-cffi`) y salt aleatorio único por usuario.
-  * Fallback de verificación `pbkdf2_sha256` mediante `hmac.compare_digest`.
+  * `GET /api/v1/payments/sandbox-info` — Métodos, tarjetas/Bizum de prueba y propinas sugeridas para la pasarela **TaxiTech Pay**.
+  * `POST /api/v1/rides/{ride_id}/pay` — Cobro de carrera finalizada (`CARD`, `BIZUM`, `CASH`) con validación Luhn/expiración/CVC, cálculo de propina y cambio (`200`, `400`, `402` en rechazo, `404`, `409`).
+  * `GET /api/v1/rides/{ride_id}/payments` — Historial de transacciones/intentos de pago de la carrera.
+* **Autenticación, PCI y Protección de Credenciales (`US-08`):**
+  * Hashing primario con **`Argon2id`** (`argon2-cffi`) con salt aleatorio único por usuario (y fallback `pbkdf2_sha256` en entornos bare stdlib).
+  * En **TaxiTech Pay** nunca se persisten ni se registran en logs el número completo de tarjeta (PAN) ni el CVC: solo `card_brand`, `card_last4`, `authorization_code` y metadatos del recibo.
   * Tokens Bearer firmados con `HMAC-SHA256` usando `TAXITECH_SECRET_KEY`, expiración configurable y verificación estricta de firma.
   * Política de bloqueo temporal ante intentos fallidos consecutivos.
-* **Frontend Offline-Ready:** La interfaz web (`static/index.html`, `styles.css`, `app.js`) no depende de CDNs externos; funciona en tablets conectadas a una red local aislada.
+* **Frontend Responsive y PWA Offline-Ready:** La interfaz web (`static/index.html`, `styles.css`, `app.js`) no depende de CDNs externos; funciona en redes LAN aisladas desde `320 px` hasta escritorio, incluye `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png` y `site.webmanifest`, y adapta la tabla de flota a tarjetas apiladas (`data-label`) y los modales a *bottom-sheet* en móvil.
 
 ### 4.3 Docker y Entornos de Despliegue
 * **Dockerfile Multi-stage (`python:3.12-slim`):** La etapa `builder` instala dependencias en un entorno virtual aislado `/opt/venv`. La etapa `runtime` copia únicamente `/opt/venv`, `src/`, `config/` y `taximeter.py`.
@@ -226,7 +237,7 @@ taximetro/
 | **Fase 2-3** | Archivos planos | `FileRideRepository` (JSON/CSV) + `JsonUserRepository` | Persistencia local ligera entre reinicios de sesión |
 | **Fase 4** | BD relacional | `SQLRideRepository` + `SQLUserRepository` (SQLAlchemy 2.x) | SQLite local o PostgreSQL 16 en producción con integridad transaccional |
 
-Tanto `SQLRideRepository` como `SQLUserRepository` implementan `close()` invocando `engine.dispose()`, evitando bloqueos de archivos `.db` en entornos Windows.
+Tanto `SQLRideRepository`, `SQLUserRepository` como `SQLPaymentRepository` implementan `close()` invocando `engine.dispose()`, evitando bloqueos de archivos `.db` en entornos Windows. Además, `SQLRideRepository` ejecuta una auto-migración idempotente (`_ensure_ride_columns`) para añadir las columnas de pago (`payment_status`, `payment_method`, `payment_reference`, `paid_at`, `tip_amount`) en bases de datos SQLite existentes sin pérdida de datos, y `repositories/__init__.py` carga SQLAlchemy de forma diferida (*lazy*) para que las Fases 1-2 funcionen con Python puro stdlib.
 
 ---
 

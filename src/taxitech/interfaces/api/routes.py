@@ -2,30 +2,37 @@
 
 from __future__ import annotations
 
-import csv
-import io
 from datetime import date
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 
 from taxitech.bootstrap import AppContainer
-from taxitech.core.enums import RideStatus
+from taxitech.core.enums import PaymentMethod, RideStatus
 from taxitech.core.exceptions import (
     AuthenticationError,
     InvalidFareConfigError,
     InvalidStatusTransitionError,
     NoActiveRideError,
+    PaymentDeclinedError,
+    PaymentError,
+    PaymentValidationError,
     RideAlreadyActiveError,
+    RideAlreadyPaidError,
+    RideNotFoundError,
 )
 from taxitech.core.models import Ride, User
+from taxitech.infrastructure.repositories.base import format_rides_csv
 from taxitech.services.auth import AuthService
+from taxitech.services.payment import PaymentService
 from taxitech.services.taximeter import TaximeterService
 
 from .dependencies import (
     get_auth_service,
     get_container,
     get_current_user,
+    get_payment_service,
     get_taximeter_service,
 )
 from .schemas import (
@@ -39,52 +46,16 @@ from .schemas import (
     LoginRequest,
     LoginResponse,
     MessageResponse,
+    PayRideRequest,
+    PayRideResponse,
+    PaymentTransactionResponse,
+    RidePaymentsResponse,
     RidePreviewResponse,
     RideResponse,
     RideStatusUpdateRequest,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["TaxiTech v1"])
-
-_CSV_HEADERS = [
-    "ride_id",
-    "driver_username",
-    "status",
-    "start_time",
-    "end_time",
-    "stopped_seconds",
-    "moving_seconds",
-    "total_duration_seconds",
-    "stopped_rate",
-    "moving_rate",
-    "currency",
-    "total_cost",
-]
-
-
-def _rides_to_csv(rides: list[Ride]) -> str:
-    """Genera un documento CSV RFC-4180 codificado en UTF-8 para una lista de carreras."""
-    buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer, lineterminator="\r\n")
-    writer.writerow(_CSV_HEADERS)
-    for ride in rides:
-        writer.writerow(
-            [
-                ride.ride_id,
-                ride.driver_username,
-                ride.status.value,
-                ride.start_time.isoformat() if ride.start_time else "",
-                ride.end_time.isoformat() if ride.end_time else "",
-                f"{ride.stopped_seconds:.2f}",
-                f"{ride.moving_seconds:.2f}",
-                f"{ride.total_duration_seconds:.2f}",
-                f"{ride.fare.stopped_rate:.4f}",
-                f"{ride.fare.moving_rate:.4f}",
-                ride.fare.currency,
-                f"{ride.total_cost:.2f}",
-            ]
-        )
-    return buffer.getvalue()
 
 
 def _find_ride_by_id(container: AppContainer, ride_id: str) -> Optional[Ride]:
@@ -307,16 +278,11 @@ def get_ride_history(
 def export_ride_history_csv(
     target_date: Optional[date] = Query(default=None),
     _user: User = Depends(get_current_user),
-    container: AppContainer = Depends(get_container),
     service: TaximeterService = Depends(get_taximeter_service),
 ) -> Response:
-    """Exporta el historial de carreras en formato CSV RFC-4180 (UTF-8)."""
-    exporter = getattr(container.repository, "export_csv", None)
-    if callable(exporter):
-        csv_content = exporter(target_date=target_date)
-    else:
-        rides = service.get_history(target_date=target_date, only_finished=True)
-        csv_content = _rides_to_csv(rides)
+    """Exporta el historial de carreras en formato CSV RFC-4180 (UTF-8) unificado."""
+    rides = service.get_history(target_date=target_date, only_finished=True)
+    csv_content = format_rides_csv(rides)
 
     suffix = target_date.isoformat() if target_date is not None else "all"
     filename = f"taxitech_rides_{suffix}.csv"
@@ -336,6 +302,100 @@ def get_daily_summary(
     """Devuelve el resumen diario (cuadre de caja) para la fecha indicada."""
     summary = service.get_daily_summary(target_date=target_date)
     return DailySummaryResponse(**summary.to_dict())
+
+
+@router.get("/payments/sandbox-info", tags=["Pagos"])
+def get_payment_sandbox_info(
+    _user: User = Depends(get_current_user),
+    payment_service: PaymentService = Depends(get_payment_service),
+) -> dict[str, Any]:
+    """Devuelve los métodos, tarjetas y teléfonos de prueba del sandbox TaxiTech Pay."""
+    return payment_service.get_sandbox_info()
+
+
+@router.post(
+    "/rides/{ride_id}/pay",
+    response_model=PayRideResponse,
+    responses={
+        400: {"description": "Datos de pago inválidos"},
+        402: {"description": "Pago rechazado por el emisor sandbox"},
+        404: {"description": "Carrera no encontrada"},
+        409: {"description": "La carrera ya está pagada o no está finalizada"},
+    },
+    tags=["Pagos"],
+)
+def pay_ride(
+    ride_id: str,
+    payload: PayRideRequest,
+    _user: User = Depends(get_current_user),
+    payment_service: PaymentService = Depends(get_payment_service),
+) -> PayRideResponse | JSONResponse:
+    """Procesa el cobro de una carrera finalizada en la pasarela sandbox TaxiTech Pay."""
+    try:
+        ride, tx = payment_service.process_payment(
+            ride_id=ride_id,
+            method=PaymentMethod(payload.method),
+            tip_amount=payload.tip_amount,
+            card_number=payload.card_number,
+            card_holder=payload.card_holder,
+            card_expiry=payload.card_expiry,
+            card_cvc=payload.card_cvc,
+            bizum_phone=payload.bizum_phone,
+            amount_tendered=payload.amount_tendered,
+        )
+    except RideNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc) or f"No se encontró la carrera '{ride_id}'.",
+        ) from exc
+    except PaymentDeclinedError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            content={
+                "detail": str(exc) or "El pago ha sido rechazado.",
+                "code": exc.code,
+                "transaction": exc.transaction.to_dict() if exc.transaction else None,
+            },
+        )
+    except PaymentValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc) or "Datos de pago no válidos.",
+        ) from exc
+    except (RideAlreadyPaidError, PaymentError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc) or "No es posible procesar el pago para esta carrera.",
+        ) from exc
+
+    return PayRideResponse(
+        ride=RideResponse(**ride.to_dict()),
+        transaction=PaymentTransactionResponse(**tx.to_dict()),
+    )
+
+
+@router.get(
+    "/rides/{ride_id}/payments",
+    response_model=RidePaymentsResponse,
+    tags=["Pagos"],
+)
+def get_ride_payments(
+    ride_id: str,
+    _user: User = Depends(get_current_user),
+    container: AppContainer = Depends(get_container),
+    payment_service: PaymentService = Depends(get_payment_service),
+) -> RidePaymentsResponse:
+    """Lista las transacciones de pago (aprobadas o rechazadas) de una carrera."""
+    if _find_ride_by_id(container, ride_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No se encontró la carrera '{ride_id}'.",
+        )
+    txs = payment_service.list_ride_payments(ride_id)
+    return RidePaymentsResponse(
+        ride_id=ride_id,
+        items=[PaymentTransactionResponse(**tx.to_dict()) for tx in txs],
+    )
 
 
 @router.get("/rides/{ride_id}", response_model=RideResponse, tags=["Historial"])

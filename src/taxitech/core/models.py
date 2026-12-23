@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Optional
 
-from taxitech.core.enums import RideStatus, UserRole
+from taxitech.core.enums import PaymentMethod, PaymentStatus, RideStatus, UserRole
 from taxitech.core.exceptions import InvalidFareConfigError
 
 
@@ -92,6 +92,11 @@ class Ride:
     total_cost: float = 0.0
     driver_username: str = "taxista"
     created_at: datetime = field(default_factory=datetime.now)
+    payment_status: PaymentStatus = PaymentStatus.PENDING
+    payment_method: Optional[str] = None
+    payment_reference: Optional[str] = None
+    paid_at: Optional[datetime] = None
+    tip_amount: float = 0.0
 
     @property
     def total_duration_seconds(self) -> float:
@@ -110,6 +115,15 @@ class Ride:
             "total_cost": round(float(self.total_cost), 2),
             "driver_username": self.driver_username,
             "created_at": self.created_at.isoformat(),
+            "payment_status": (
+                self.payment_status.value
+                if isinstance(self.payment_status, PaymentStatus)
+                else str(self.payment_status)
+            ),
+            "payment_method": self.payment_method,
+            "payment_reference": self.payment_reference,
+            "paid_at": self.paid_at.isoformat() if self.paid_at is not None else None,
+            "tip_amount": round(float(self.tip_amount), 2),
         }
 
     @classmethod
@@ -119,6 +133,13 @@ class Ride:
         status_raw = data.get("status", RideStatus.STOPPED)
         status = status_raw if isinstance(status_raw, RideStatus) else RideStatus(status_raw)
         end_raw = data.get("end_time")
+        payment_status_raw = data.get("payment_status", PaymentStatus.PENDING)
+        payment_status = (
+            payment_status_raw
+            if isinstance(payment_status_raw, PaymentStatus)
+            else PaymentStatus(payment_status_raw)
+        )
+        paid_at_raw = data.get("paid_at")
         return cls(
             ride_id=str(data["ride_id"]),
             fare=fare,
@@ -130,6 +151,11 @@ class Ride:
             total_cost=float(data.get("total_cost", 0.0)),
             driver_username=str(data.get("driver_username", "taxista")),
             created_at=_parse_datetime(data["created_at"]) if data.get("created_at") else datetime.now(),
+            payment_status=payment_status,
+            payment_method=data.get("payment_method"),
+            payment_reference=data.get("payment_reference"),
+            paid_at=_parse_datetime(paid_at_raw) if paid_at_raw is not None else None,
+            tip_amount=float(data.get("tip_amount", 0.0)),
         )
 
 
@@ -221,4 +247,83 @@ class User:
             role=role,
             full_name=str(data.get("full_name", "Conductor TaxiTech")),
             created_at=_parse_datetime(created_raw) if created_raw else datetime.now(),
+        )
+
+
+@dataclass
+class PaymentTransaction:
+    """Represents a sandbox payment attempt or approved transaction for a ride."""
+
+    transaction_id: str
+    ride_id: str
+    method: PaymentMethod
+    status: PaymentStatus
+    ride_amount: float
+    tip_amount: float = 0.0
+    total_charged: float = 0.0
+    currency: str = "EUR"
+    card_brand: Optional[str] = None
+    card_last4: Optional[str] = None
+    cardholder_name: Optional[str] = None
+    bizum_phone_masked: Optional[str] = None
+    amount_tendered: Optional[float] = None
+    change_due: Optional[float] = None
+    authorization_code: Optional[str] = None
+    failure_code: Optional[str] = None
+    failure_reason: Optional[str] = None
+    is_sandbox: bool = True
+    processed_at: datetime = field(default_factory=datetime.now)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "transaction_id": self.transaction_id,
+            "ride_id": self.ride_id,
+            "method": self.method.value if isinstance(self.method, PaymentMethod) else str(self.method),
+            "status": self.status.value if isinstance(self.status, PaymentStatus) else str(self.status),
+            "ride_amount": round(float(self.ride_amount), 2),
+            "tip_amount": round(float(self.tip_amount), 2),
+            "total_charged": round(float(self.total_charged), 2),
+            "currency": self.currency,
+            "card_brand": self.card_brand,
+            "card_last4": self.card_last4,
+            "cardholder_name": self.cardholder_name,
+            "bizum_phone_masked": self.bizum_phone_masked,
+            "amount_tendered": round(float(self.amount_tendered), 2) if self.amount_tendered is not None else None,
+            "change_due": round(float(self.change_due), 2) if self.change_due is not None else None,
+            "authorization_code": self.authorization_code,
+            "failure_code": self.failure_code,
+            "failure_reason": self.failure_reason,
+            "is_sandbox": bool(self.is_sandbox),
+            "processed_at": self.processed_at.isoformat(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PaymentTransaction:
+        method_raw = data["method"]
+        method = method_raw if isinstance(method_raw, PaymentMethod) else PaymentMethod(method_raw)
+        status_raw = data["status"]
+        status = status_raw if isinstance(status_raw, PaymentStatus) else PaymentStatus(status_raw)
+        processed_raw = data.get("processed_at")
+        return cls(
+            transaction_id=str(data["transaction_id"]),
+            ride_id=str(data["ride_id"]),
+            method=method,
+            status=status,
+            ride_amount=float(data.get("ride_amount", 0.0)),
+            tip_amount=float(data.get("tip_amount", 0.0)),
+            total_charged=float(data.get("total_charged", 0.0)),
+            currency=str(data.get("currency", "EUR")),
+            card_brand=data.get("card_brand"),
+            card_last4=data.get("card_last4"),
+            cardholder_name=data.get("cardholder_name"),
+            bizum_phone_masked=data.get("bizum_phone_masked"),
+            amount_tendered=(
+                float(data["amount_tendered"]) if data.get("amount_tendered") is not None else None
+            ),
+            change_due=float(data["change_due"]) if data.get("change_due") is not None else None,
+            authorization_code=data.get("authorization_code"),
+            failure_code=data.get("failure_code"),
+            failure_reason=data.get("failure_reason"),
+            is_sandbox=bool(data.get("is_sandbox", True)),
+            processed_at=_parse_datetime(processed_raw) if processed_raw else datetime.now(),
         )

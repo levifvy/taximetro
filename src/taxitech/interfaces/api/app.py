@@ -18,7 +18,12 @@ from taxitech.core.exceptions import (
     InvalidFareConfigError,
     InvalidStatusTransitionError,
     NoActiveRideError,
+    PaymentDeclinedError,
+    PaymentError,
+    PaymentValidationError,
     RideAlreadyActiveError,
+    RideAlreadyPaidError,
+    RideNotFoundError,
     TaximeterError,
 )
 
@@ -66,8 +71,8 @@ def create_app(container: Optional[AppContainer] = None) -> FastAPI:
     app = FastAPI(
         title="TaxiTech Solutions API",
         description=(
-            "API REST v1 y Dashboard Web para gestión de taxímetro digital, "
-            "cabina de conductor y cuadre de caja de flota (TTX-247)."
+            "API REST v1, Pasarela TaxiTech Pay Sandbox y Dashboard Web responsive "
+            "para gestión de taxímetro digital y cuadre de caja de flota (TTX-247)."
         ),
         version="1.0.0",
         lifespan=lifespan,
@@ -86,17 +91,47 @@ def create_app(container: Optional[AppContainer] = None) -> FastAPI:
 
     @app.exception_handler(RideAlreadyActiveError)
     @app.exception_handler(NoActiveRideError)
+    @app.exception_handler(RideAlreadyPaidError)
     async def handle_conflict_error(_request: Request, exc: TaximeterError) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
             content={"detail": str(exc)},
         )
 
+    @app.exception_handler(RideNotFoundError)
+    async def handle_not_found_error(_request: Request, exc: RideNotFoundError) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(PaymentDeclinedError)
+    async def handle_payment_declined(
+        _request: Request,
+        exc: PaymentDeclinedError,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            content={
+                "detail": str(exc),
+                "code": exc.code,
+                "transaction": exc.transaction.to_dict() if exc.transaction else None,
+            },
+        )
+
+    @app.exception_handler(PaymentValidationError)
     @app.exception_handler(InvalidStatusTransitionError)
     @app.exception_handler(InvalidFareConfigError)
     async def handle_bad_request_error(_request: Request, exc: TaximeterError) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
+            content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(PaymentError)
+    async def handle_payment_error(_request: Request, exc: PaymentError) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
             content={"detail": str(exc)},
         )
 
@@ -118,6 +153,11 @@ def create_app(container: Optional[AppContainer] = None) -> FastAPI:
     app.include_router(api_v1_router)
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def serve_favicon() -> FileResponse:
+        """Sirve el favicon ICO corporativo en la raíz."""
+        return FileResponse(STATIC_DIR / "favicon.ico", media_type="image/x-icon")
 
     @app.get("/", include_in_schema=False)
     def serve_dashboard() -> FileResponse:

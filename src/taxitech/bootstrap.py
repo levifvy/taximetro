@@ -11,15 +11,19 @@ from typing import Optional
 from taxitech.infrastructure.config import ConfigLoader
 from taxitech.infrastructure.logger import setup_logger
 from taxitech.infrastructure.repositories.base import RideRepository
-from taxitech.infrastructure.repositories.db_repo import SQLRideRepository
 from taxitech.infrastructure.repositories.file_repo import FileRideRepository
 from taxitech.infrastructure.repositories.memory_repo import InMemoryRideRepository
+from taxitech.infrastructure.repositories.payment_repo import (
+    FilePaymentRepository,
+    InMemoryPaymentRepository,
+    PaymentRepository,
+)
 from taxitech.infrastructure.repositories.user_repo import (
     JsonUserRepository,
-    SQLUserRepository,
     UserRepository,
 )
 from taxitech.services.auth import AuthService
+from taxitech.services.payment import PaymentService
 from taxitech.services.taximeter import TaximeterService
 
 
@@ -34,10 +38,13 @@ class AppContainer:
     auth_service: AuthService
     taximeter_service: TaximeterService
     logger: logging.Logger
+    payment_repository: PaymentRepository
+    payment_service: PaymentService
 
     def close(self) -> None:
         """Dispose repository resources cleanly (critical for SQLite locks on Windows)."""
         self.repository.close()
+        self.payment_repository.close()
         self.user_repository.close()
 
 
@@ -66,20 +73,28 @@ def build_container(
 
     repository: RideRepository
     user_repository: UserRepository
+    payment_repository: PaymentRepository
 
     if resolved_storage == "memory":
         repository = InMemoryRideRepository()
         user_repository = JsonUserRepository(users_path=resolved_data_dir / "users.json")
+        payment_repository = InMemoryPaymentRepository()
     elif resolved_storage == "file":
         repository = FileRideRepository(
             json_path=resolved_data_dir / "rides_history.json",
             csv_path=resolved_data_dir / "rides_history.csv",
         )
         user_repository = JsonUserRepository(users_path=resolved_data_dir / "users.json")
+        payment_repository = FilePaymentRepository(json_path=resolved_data_dir / "payments_history.json")
     elif resolved_storage == "sql":
+        from taxitech.infrastructure.repositories.db_repo import SQLRideRepository
+        from taxitech.infrastructure.repositories.payment_repo import SQLPaymentRepository
+        from taxitech.infrastructure.repositories.user_repo import SQLUserRepository
+
         sql_rides = SQLRideRepository(db_url=resolved_db_url)
         repository = sql_rides
         user_repository = SQLUserRepository(db_url=resolved_db_url, engine=sql_rides.engine)
+        payment_repository = SQLPaymentRepository(db_url=resolved_db_url, engine=sql_rides.engine)
     else:
         raise ValueError(
             f"Tipo de almacenamiento no soportado: {resolved_storage!r}. Use 'memory', 'file' o 'sql'."
@@ -95,6 +110,10 @@ def build_container(
         repository=repository,
         config_loader=config_loader,
     )
+    payment_service = PaymentService(
+        ride_repository=repository,
+        payment_repository=payment_repository,
+    )
 
     logger.info("Contenedor TaxiTech inicializado (storage=%s).", resolved_storage)
     return AppContainer(
@@ -105,4 +124,6 @@ def build_container(
         auth_service=auth_service,
         taximeter_service=taximeter_service,
         logger=logger,
+        payment_repository=payment_repository,
+        payment_service=payment_service,
     )

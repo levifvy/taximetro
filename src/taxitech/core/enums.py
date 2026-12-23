@@ -16,3 +16,19 @@ class UserRole(str, Enum):
 
     DRIVER = "DRIVER"
     ADMIN = "ADMIN"
+
+
+class PaymentMethod(str, Enum):
+    """Supported sandbox payment methods for TaxiTech Pay."""
+
+    CARD = "CARD"
+    BIZUM = "BIZUM"
+    CASH = "CASH"
+
+
+class PaymentStatus(str, Enum):
+    """Lifecycle payment statuses for rides and payment transactions."""
+
+    PENDING = "PENDING"
+    PAID = "PAID"
+    FAILED = "FAILED"

@@ -36,7 +36,7 @@ Todas las fases incrementales y las historias de usuario (`US-01` a `US-09`) def
 | **🟢 Fase 1** | MVP CLI interactivo con encadenamiento de carreras y cálculo en tiempo real | `US-01`, `US-02`, `US-03`, `US-04` | Memoria (`InMemoryRideRepository`) | ✅ Completada |
 | **🟡 Fase 2** | Persistencia JSON/CSV incremental, logging rotativo UTF-8 y tarifas externas sin redeploy | `US-05`, `US-06`, `US-07` | Archivos planos (`FileRideRepository`) | ✅ Completada |
 | **🟠 Fase 3** | Refactorización Clean Architecture, autenticación Argon2id y GUI táctil Tkinter para tablet | `US-08`, `US-09` | Archivos planos (`FileRideRepository` + `JsonUserRepository`) | ✅ Completada |
-| **🔴 Fase 4** | API REST v1 (FastAPI), Panel Web Cabina/Flota offline-ready, SQLAlchemy 2.x y Docker Compose | `US-01` a `US-09` + Producción | Relacional (`SQLRideRepository`: SQLite / PostgreSQL 16) | ✅ Completada |
+| **🔴 Fase 4** | API REST v1 (FastAPI), Panel Web responsive + PWA icons, **TaxiTech Pay (Sandbox)**, SQLAlchemy 2.x y Docker Compose | `US-01` a `US-09` + Producción | Relacional (`SQLRideRepository` + `SQLPaymentRepository`: SQLite / PostgreSQL 16) | ✅ Completada |
 
 | ID | Historia de Usuario | Prioridad | Estado |
 | :--- | :--- | :---: | :---: |
@@ -77,18 +77,18 @@ taximetro/
 │   └── taxitech/
 │       ├── bootstrap.py              # Contenedor de dependencias (AppContainer)
 │       ├── core/                     # Dominio puro (enums, exceptions, models, calculator)
-│       ├── services/                 # Casos de uso (TaximeterService, AuthService)
+│       ├── services/                 # Casos de uso (TaximeterService, AuthService, PaymentService)
 │       ├── infrastructure/           # ConfigLoader, logger rotativo y repositorios
-│       │   └── repositories/         # base, memory_repo, file_repo, db_repo, user_repo
+│       │   └── repositories/         # base, memory_repo, file_repo, db_repo, user_repo, payment_repo
 │       └── interfaces/
 │           ├── cli/app.py            # Adaptador CLI interactivo (Fases 1-2)
 │           ├── gui/app.py            # Adaptador GUI táctil Tkinter (Fase 3)
 │           └── api/                  # Adaptador FastAPI + Frontend Web offline (Fase 4)
-│               ├── app.py            # Factory create_app() y montaje estático
-│               ├── dependencies.py   # Inyección y Bearer Auth
-│               ├── routes.py         # Endpoints /api/v1/*
+│               ├── app.py            # Factory create_app(), /favicon.ico y montaje estático
+│               ├── dependencies.py   # Inyección (Taximeter/Auth/Payment) y Bearer Auth
+│               ├── routes.py         # Endpoints /api/v1/* (incl. TaxiTech Pay sandbox)
 │               ├── schemas.py        # Contratos Pydantic v2
-│               └── static/           # index.html, styles.css, app.js (sin CDNs)
+│               └── static/           # index.html, styles.css, app.js, favicon/PWA icons (sin CDNs)
 ├── tests/
 │   ├── conftest.py                   # Fixtures compartidas y FakeClock determinista
 │   ├── unit/                         # Pruebas unitarias de cálculo, servicio, auth, config
@@ -175,6 +175,28 @@ Todos los endpoints bajo `/api/v1/` salvo `health` y `auth/login` requieren cabe
 | `GET` | `/api/v1/rides/{ride_id}` | Bearer | Detalle de una carrera por su ID (`404` si no existe) |
 | `GET` | `/api/v1/config/fares` | Bearer | Consulta la configuración tarifaria activa |
 | `PUT` | `/api/v1/config/fares` | Bearer | Actualiza tarifas en vivo para las próximas carreras (`config/config.json`) |
+| `GET` | `/api/v1/payments/sandbox-info` | Bearer | Catálogo de métodos, tarjetas/Bizum de prueba y propinas sugeridas (TaxiTech Pay) |
+| `POST` | `/api/v1/rides/{ride_id}/pay` | Bearer | Cobra una carrera finalizada (`CARD`, `BIZUM` o `CASH`); devuelve `200`, `400`, `402`, `404` o `409` |
+| `GET` | `/api/v1/rides/{ride_id}/payments` | Bearer | Historial de transacciones/intentos de pago asociados a la carrera |
+
+---
+
+## 💳 TaxiTech Pay · Pasarela TPV Sandbox y UI Responsive
+
+La Fase 4 incorpora una **interfaz web multi-dispositivo y PWA** (sin CDNs externos, con `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png` y `site.webmanifest`):
+
+- **Diseño adaptativo:** optimizado desde móviles (`320 px`), paneles divididos (`520–880 px`), tablets (`768–1024 px`) y escritorio (`1280 px+`). Incluye barra superior compacta con pestañas segmentadas, tipografía fluida `clamp()`, botonera táctil `2×2`, tabla de flota convertida en tarjetas apiladas (`data-label`) en pantallas estrechas y modales tipo *bottom-sheet*.
+- **Pasarela Sandbox (PCI-friendly):** enmascara tarjetas conservando solo `card_last4` y nunca almacena ni registra en logs el PAN completo ni el CVC. Soporta propinas (`0 €`, `+0.50 €`, `+1.00 €`, `+2.00 €` o importe personalizado) y cálculo automático de cambio en efectivo.
+
+| Método | Dato de prueba | Resultado esperado |
+| :--- | :--- | :--- |
+| **Tarjeta (Visa)** | `4242 4242 4242 4242` | ✅ Aprobada (`200`, estado `PAID`) |
+| **Tarjeta (Mastercard)** | `5555 5555 5555 4444` | ✅ Aprobada (`200`, estado `PAID`) |
+| **Tarjeta (Sin fondos)** | `4000 0000 0000 9995` | ❌ Rechazada (`402`, `INSUFFICIENT_FUNDS`) |
+| **Tarjeta (Denegada)** | `4000 0000 0000 0002` | ❌ Rechazada (`402`, `ISSUER_DECLINED`) |
+| **Bizum** | `612345678` | ✅ Aprobado (`200`, estado `PAID`) |
+| **Bizum** | `600000000` | ❌ Rechazado (`402`, estado `FAILED`) |
+| **Efectivo** | Importe ≥ total (+ propina) | ✅ Aprobado con cálculo exacto de cambio |
 
 ---
 

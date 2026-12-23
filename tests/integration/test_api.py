@@ -44,6 +44,24 @@ class TestTaxitechAPI:
             assert js.status_code == 200
             assert css.status_code == 200
 
+            favicon_ico = client.get("/favicon.ico")
+            assert favicon_ico.status_code == 200
+            assert "image/" in favicon_ico.headers.get("content-type", "")
+            assert len(favicon_ico.content) > 0
+
+            favicon_svg = client.get("/static/favicon.svg")
+            assert favicon_svg.status_code == 200
+            assert "svg" in favicon_svg.headers.get("content-type", "").lower()
+
+            manifest = client.get("/static/site.webmanifest")
+            assert manifest.status_code == 200
+            assert "TaxiTech" in manifest.text
+
+            for icon_path in ("/static/apple-touch-icon.png", "/static/icon-192.png"):
+                icon_resp = client.get(icon_path)
+                assert icon_resp.status_code == 200
+                assert len(icon_resp.content) > 0
+
     def test_protected_endpoints_reject_missing_and_bad_tokens(
         self, app_container: AppContainer
     ) -> None:
@@ -57,6 +75,9 @@ class TestTaxitechAPI:
                 ("GET", "/api/v1/rides/history"),
                 ("GET", "/api/v1/rides/summary"),
                 ("GET", "/api/v1/rides/history/export.csv"),
+                ("GET", "/api/v1/payments/sandbox-info"),
+                ("POST", "/api/v1/rides/sample-id/pay"),
+                ("GET", "/api/v1/rides/sample-id/payments"),
                 ("GET", "/api/v1/config/fares"),
                 ("PUT", "/api/v1/config/fares"),
                 ("POST", "/api/v1/auth/change-password"),
@@ -155,7 +176,154 @@ class TestTaxitechAPI:
             csv_resp = client.get("/api/v1/rides/history/export.csv", headers=headers)
             assert csv_resp.status_code == 200
             assert "text/csv" in csv_resp.headers.get("content-type", "")
+            assert "payment_status" in csv_resp.text.splitlines()[0]
+            assert "payment_method" in csv_resp.text.splitlines()[0]
+            assert "payment_reference" in csv_resp.text.splitlines()[0]
+            assert "tip_amount" in csv_resp.text.splitlines()[0]
             assert ride1_id in csv_resp.text
+
+    def test_payment_gateway_endpoints_card_bizum_cash_and_errors(
+        self, app_container: AppContainer
+    ) -> None:
+        app = create_app(app_container)
+        with TestClient(app) as client:
+            token = self._login(client)
+            headers = {"Authorization": f"Bearer {token}"}
+
+            sandbox = client.get("/api/v1/payments/sandbox-info", headers=headers)
+            assert sandbox.status_code == 200
+            sandbox_data = sandbox.json()
+            assert sandbox_data["is_sandbox"] is True
+            assert set(sandbox_data["methods"]) == {"CARD", "BIZUM", "CASH"}
+
+            # Create 3 finished rides for Card, Bizum, and Cash flows
+            ride_ids: list[str] = []
+            for _ in range(3):
+                assert client.post("/api/v1/rides/start", headers=headers).status_code == 201
+                stopped = client.post("/api/v1/rides/stop", headers=headers)
+                assert stopped.status_code == 200
+                ride_ids.append(stopped.json()["ride_id"])
+
+            card_ride, bizum_ride, cash_ride = ride_ids
+
+            # Unknown ride -> 404
+            assert (
+                client.post(
+                    "/api/v1/rides/unknown-id/pay",
+                    json={"method": "CASH"},
+                    headers=headers,
+                ).status_code
+                == 404
+            )
+
+            # Invalid Luhn -> 400
+            bad_luhn = client.post(
+                f"/api/v1/rides/{card_ride}/pay",
+                json={
+                    "method": "CARD",
+                    "card_number": "4242 4242 4242 4243",
+                    "card_holder": "Ana Test",
+                    "card_expiry": "12/30",
+                    "card_cvc": "123",
+                },
+                headers=headers,
+            )
+            assert bad_luhn.status_code == 400
+
+            # Insufficient funds decline -> 402
+            declined_funds = client.post(
+                f"/api/v1/rides/{card_ride}/pay",
+                json={
+                    "method": "CARD",
+                    "tip_amount": 1.0,
+                    "card_number": "4000 0000 0000 9995",
+                    "card_holder": "Ana Test",
+                    "card_expiry": "12/30",
+                    "card_cvc": "123",
+                },
+                headers=headers,
+            )
+            assert declined_funds.status_code == 402
+            assert declined_funds.json()["code"] == "INSUFFICIENT_FUNDS"
+            assert declined_funds.json()["transaction"]["status"] == "FAILED"
+
+            # Issuer decline -> 402
+            declined_issuer = client.post(
+                f"/api/v1/rides/{card_ride}/pay",
+                json={
+                    "method": "CARD",
+                    "card_number": "4000 0000 0000 0002",
+                    "card_holder": "Ana Test",
+                    "card_expiry": "12/30",
+                    "card_cvc": "123",
+                },
+                headers=headers,
+            )
+            assert declined_issuer.status_code == 402
+            assert declined_issuer.json()["code"] == "ISSUER_DECLINED"
+
+            # Retry with Visa 4242 -> 200 PAID (no raw PAN in response)
+            paid_card = client.post(
+                f"/api/v1/rides/{card_ride}/pay",
+                json={
+                    "method": "CARD",
+                    "tip_amount": 1.5,
+                    "card_number": "4242 4242 4242 4242",
+                    "card_holder": "Ana Test",
+                    "card_expiry": "12/30",
+                    "card_cvc": "987",
+                },
+                headers=headers,
+            )
+            assert paid_card.status_code == 200
+            assert "4242424242424242" not in paid_card.text
+            assert "4242 4242 4242 4242" not in paid_card.text
+            assert "987" not in paid_card.text
+            card_body = paid_card.json()
+            assert card_body["ride"]["payment_status"] == "PAID"
+            assert card_body["ride"]["payment_method"] == "CARD"
+            assert card_body["ride"]["tip_amount"] == 1.5
+            assert card_body["transaction"]["card_brand"] == "VISA"
+            assert card_body["transaction"]["card_last4"] == "4242"
+
+            # Already paid -> 409
+            dup_pay = client.post(
+                f"/api/v1/rides/{card_ride}/pay",
+                json={"method": "CASH"},
+                headers=headers,
+            )
+            assert dup_pay.status_code == 409
+
+            # Payment attempt history includes 2 failed + 1 paid
+            attempts = client.get(f"/api/v1/rides/{card_ride}/payments", headers=headers)
+            assert attempts.status_code == 200
+            assert len(attempts.json()["items"]) == 3
+
+            # Bizum decline then approval
+            bizum_fail = client.post(
+                f"/api/v1/rides/{bizum_ride}/pay",
+                json={"method": "BIZUM", "bizum_phone": "600000000"},
+                headers=headers,
+            )
+            assert bizum_fail.status_code == 402
+
+            bizum_ok = client.post(
+                f"/api/v1/rides/{bizum_ride}/pay",
+                json={"method": "BIZUM", "tip_amount": 0.5, "bizum_phone": "612345678"},
+                headers=headers,
+            )
+            assert bizum_ok.status_code == 200
+            assert bizum_ok.json()["transaction"]["bizum_phone_masked"] == "*** *** 678"
+
+            # Cash payment with change calculation
+            cash_ok = client.post(
+                f"/api/v1/rides/{cash_ride}/pay",
+                json={"method": "CASH", "tip_amount": 2.0, "amount_tendered": 10.0},
+                headers=headers,
+            )
+            assert cash_ok.status_code == 200
+            cash_tx = cash_ok.json()["transaction"]
+            assert cash_tx["change_due"] == round(10.0 - cash_tx["total_charged"], 2)
 
     def test_fare_config_update_and_change_password(
         self, app_container: AppContainer

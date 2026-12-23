@@ -4,7 +4,7 @@ uvicorn[standard]>=0.30.0
 pydantic>=2.7.0
 SQLAlchemy>=2.0.30
 argon2-cffi>=23.1.0
-psycopg2-binary>=2.9.9
+psycopg2-binary>=2.9.9; sys_platform == "linux"
 python-dotenv>=1.0.0
 pytest>=8.0.0
 httpx>=0.27.0

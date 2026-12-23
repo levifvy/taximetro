@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="TaxiTech">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#0b1220" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+    <radialGradient id="lamp" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6ee7b7" />
+      <stop offset="100%" stop-color="#10b981" />
+    </radialGradient>
+  </defs>
+
+  <!-- Base oscura con borde ámbar -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" stroke="url(#gold)" stroke-width="3" />
+
+  <!-- Resplandor sutil de luz libre (verde esmeralda) -->
+  <circle cx="32" cy="14.5" r="7" fill="#10b981" opacity="0.22" />
+
+  <!-- Luz de techo TAXI (verde libre) -->
+  <rect x="24" y="12" width="16" height="6.5" rx="3" fill="#1e293b" stroke="#f59e0b" stroke-width="1.4" />
+  <circle cx="29" cy="15.25" r="1.9" fill="url(#lamp)" />
+  <rect x="33" y="14.1" width="4.8" height="2.3" rx="1" fill="#fbbf24" />
+
+  <!-- Silueta del taxi estilo Madrid -->
+  <path d="M16 32 L21 21 C22 19.2 23.6 18.5 25.5 18.5 L38.5 18.5 C40.4 18.5 42 19.2 43 21 L48 32 Z" fill="url(#gold)" />
+  <!-- Parabrisas -->
+  <path d="M22.2 29.5 L25.2 22.3 C25.7 21.3 26.5 21 27.5 21 L36.5 21 C37.5 21 38.3 21.3 38.8 22.3 L41.8 29.5 Z" fill="#0f172a" />
+
+  <!-- Carrocería inferior -->
+  <rect x="11" y="31" width="42" height="14" rx="5.5" fill="url(#gold)" />
+
+  <!-- Franja diagonal roja sutil estilo taxi Madrid -->
+  <rect x="11" y="36.5" width="42" height="3" fill="#ef4444" opacity="0.92" />
+
+  <!-- Faros -->
+  <rect x="14.5" y="33.5" width="6.5" height="3.2" rx="1.6" fill="#fef3c7" />
+  <rect x="43" y="33.5" width="6.5" height="3.2" rx="1.6" fill="#fef3c7" />
+
+  <!-- Parrilla frontal -->
+  <rect x="26" y="34" width="12" height="2.4" rx="1.2" fill="#0f172a" />
+
+  <!-- Ruedas -->
+  <circle cx="20.5" cy="45.5" r="5" fill="#0b1220" stroke="#cbd5e1" stroke-width="1.6" />
+  <circle cx="20.5" cy="45.5" r="1.9" fill="#f59e0b" />
+  <circle cx="43.5" cy="45.5" r="5" fill="#0b1220" stroke="#cbd5e1" stroke-width="1.6" />
+  <circle cx="43.5" cy="45.5" r="1.9" fill="#f59e0b" />
+
+  <!-- Detalle de damero inferior -->
+  <rect x="18" y="54" width="4" height="2.4" rx="0.6" fill="#f59e0b" opacity="0.85" />
+  <rect x="24" y="54" width="4" height="2.4" rx="0.6" fill="#f8fafc" opacity="0.45" />
+  <rect x="30" y="54" width="4" height="2.4" rx="0.6" fill="#f59e0b" opacity="0.85" />
+  <rect x="36" y="54" width="4" height="2.4" rx="0.6" fill="#f8fafc" opacity="0.45" />
+  <rect x="42" y="54" width="4" height="2.4" rx="0.6" fill="#f59e0b" opacity="0.85" />
+</svg>

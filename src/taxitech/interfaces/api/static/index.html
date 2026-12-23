@@ -4,7 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1220" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Terminal digital de taxímetro, pasarela TPV sandbox TaxiTech Pay y cuadre de caja de flota." />
   <title>TaxiTech Solutions · Cabina y Flota (TTX-247)</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png" />
+  <link rel="manifest" href="/static/site.webmanifest" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -31,7 +38,7 @@
         </div>
       </div>
 
-      <p class="login-intro">Identifíquese para acceder a la cabina de cobro y al panel de flota.</p>
+      <p class="login-intro">Identifíquese para acceder a la cabina de cobro, pasarela TPV y panel de flota.</p>
 
       <div id="login-error" class="alert-banner alert-banner--error hidden" role="alert"></div>
 
@@ -82,7 +89,7 @@
 
   <!-- Aplicación Principal -->
   <div id="app-shell" class="app-shell hidden">
-    <!-- Barra Superior -->
+    <!-- Barra Superior Compacta Sticky -->
     <header class="topbar glass-card">
       <div class="topbar__left">
         <div class="brand-lockup">
@@ -95,7 +102,7 @@
               <path d="M10 17h4" />
             </svg>
           </div>
-          <div>
+          <div class="brand-copy">
             <span class="topbar__title">TaxiTech</span>
             <span class="topbar__meta" id="system-storage-label">TTX-247 · Listo</span>
           </div>
@@ -122,7 +129,7 @@
       <div class="topbar__right">
         <div class="health-pill" title="Estado de conexión con la API">
           <span id="health-dot" class="health-dot"></span>
-          <span id="health-text">En línea</span>
+          <span id="health-text" class="health-text">En línea</span>
         </div>
 
         <div class="user-pill">
@@ -143,7 +150,7 @@
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg>
-          <span>Bloquear</span>
+          <span class="logout-text">Bloquear</span>
         </button>
       </div>
     </header>
@@ -173,11 +180,11 @@
                 0.00 <span id="fare-currency" class="fare-currency">€</span>
               </div>
               <div id="rate-breakdown-line" class="rate-breakdown mono">
-                Parado: <span id="cost-stopped">0.00 €</span>
+                <span>Parado: <strong id="cost-stopped">0.00 €</strong></span>
                 <span class="meta-sep">·</span>
-                Marcha: <span id="cost-moving">0.00 €</span>
+                <span>Marcha: <strong id="cost-moving">0.00 €</strong></span>
                 <span class="meta-sep">·</span>
-                Umbral: <span id="speed-threshold-label">20 km/h</span>
+                <span>Umbral: <strong id="speed-threshold-label">20 km/h</strong></span>
               </div>
             </div>
 
@@ -247,7 +254,12 @@
           <aside id="receipt-card" class="glass-card receipt-panel hidden" aria-live="polite">
             <div class="receipt-panel__header">
               <div class="receipt-badge">RECIBO EMITIDO</div>
+              <span id="receipt-payment-badge" class="pay-badge pay-badge--pending">PENDIENTE</span>
+            </div>
+
+            <div class="receipt-subhead">
               <span id="receipt-ride-id" class="mono muted">--</span>
+              <span id="receipt-ref-label" class="mono muted"></span>
             </div>
 
             <div class="receipt-total mono" id="receipt-total">0.00 €</div>
@@ -258,12 +270,8 @@
                 <dd id="receipt-driver">--</dd>
               </div>
               <div class="receipt-row">
-                <dt>Inicio</dt>
-                <dd id="receipt-start" class="mono">--</dd>
-              </div>
-              <div class="receipt-row">
-                <dt>Fin</dt>
-                <dd id="receipt-end" class="mono">--</dd>
+                <dt>Inicio / Fin</dt>
+                <dd class="mono"><span id="receipt-start">--</span> → <span id="receipt-end">--</span></dd>
               </div>
               <div class="receipt-row">
                 <dt>Tiempo Parado</dt>
@@ -281,11 +289,24 @@
                 <dt>Tarifa Aplicada</dt>
                 <dd id="receipt-fare" class="mono">--</dd>
               </div>
+              <div id="receipt-tip-row" class="receipt-row hidden">
+                <dt>Propina incluida</dt>
+                <dd id="receipt-tip" class="mono">--</dd>
+              </div>
             </dl>
 
-            <button id="btn-new-ride" type="button" class="btn btn--primary btn--lg btn--full">
-              Nueva Carrera
-            </button>
+            <div class="receipt-actions">
+              <button id="btn-open-pay-from-receipt" type="button" class="btn btn--pay btn--lg btn--full">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                  <line x1="2" y1="10" x2="22" y2="10" />
+                </svg>
+                <span id="btn-open-pay-label">Cobrar con Pasarela TaxiTech Pay</span>
+              </button>
+              <button id="btn-new-ride" type="button" class="btn btn--ghost btn--lg btn--full">
+                Nueva Carrera
+              </button>
+            </div>
           </aside>
 
           <!-- Resumen rápido lateral cuando no hay recibo -->
@@ -322,6 +343,13 @@
                 <span>Umbral velocidad</span>
                 <strong id="snap-threshold" class="mono">20 km/h</strong>
               </div>
+            </div>
+
+            <div class="sandbox-note">
+              <span class="sandbox-chip">SANDBOX TPV</span>
+              <p class="small-copy muted">
+                Al finalizar cada carrera se abre la pasarela <strong>TaxiTech Pay</strong> (Tarjeta, Bizum y Efectivo).
+              </p>
             </div>
           </aside>
         </div>
@@ -362,7 +390,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title">Historial de Carreras &amp; Cuadre</h2>
-                <p class="muted small-copy">Registros consolidados con tarifas aplicadas en el instante de cobro.</p>
+                <p class="muted small-copy">Registros consolidados con estado de cobro TPV y tarifas aplicadas.</p>
               </div>
               <div class="toolbar">
                 <input id="history-date" type="date" class="input-control input-control--sm" aria-label="Filtrar por fecha" />
@@ -374,7 +402,7 @@
                     <polyline points="7 10 12 15 17 10" />
                     <line x1="12" y1="15" x2="12" y2="3" />
                   </svg>
-                  <span>Exportar CSV</span>
+                  <span>CSV</span>
                 </button>
               </div>
             </div>
@@ -386,10 +414,10 @@
                     <th>ID</th>
                     <th>Inicio</th>
                     <th>Conductor</th>
-                    <th>Parado</th>
-                    <th>Marcha</th>
-                    <th>Total</th>
+                    <th>Duración</th>
                     <th class="align-right">Importe</th>
+                    <th>Estado Pago</th>
+                    <th class="align-right">Acción</th>
                   </tr>
                 </thead>
                 <tbody id="history-tbody">
@@ -448,8 +476,260 @@
     </main>
   </div>
 
+  <!-- MODAL PASARELA TAXITECH PAY (SANDBOX TPV) -->
+  <div id="payment-modal" class="overlay overlay--sheet hidden" role="dialog" aria-modal="true" aria-labelledby="pay-modal-title">
+    <div class="pay-modal glass-card">
+      <div class="pay-modal__header">
+        <div>
+          <div class="pay-title-row">
+            <h2 id="pay-modal-title" class="card-title">TaxiTech Pay</h2>
+            <span class="sandbox-chip">MODO PRUEBA · SANDBOX</span>
+          </div>
+          <p class="muted small-copy">
+            Pasarela TPV · Carrera <span id="pay-ride-id" class="mono">--</span>
+          </p>
+        </div>
+        <button id="close-payment-btn" type="button" class="icon-btn" aria-label="Cerrar pasarela">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Vista de formulario de cobro -->
+      <div id="pay-checkout-view">
+        <div class="pay-summary-box">
+          <div class="pay-summary-row">
+            <span>Importe carrera</span>
+            <strong id="pay-base-amount" class="mono">0.00 €</strong>
+          </div>
+          <div class="pay-summary-row">
+            <span>Propina</span>
+            <strong id="pay-tip-summary" class="mono">0.00 €</strong>
+          </div>
+          <div class="pay-summary-row pay-summary-row--total">
+            <span>Total a cobrar</span>
+            <strong id="pay-total-amount" class="mono">0.00 €</strong>
+          </div>
+        </div>
+
+        <!-- Selector de propina -->
+        <div class="pay-section">
+          <span class="field-label">Propina opcional</span>
+          <div class="tip-chips">
+            <button type="button" class="chip-btn is-active" data-tip="0">0 €</button>
+            <button type="button" class="chip-btn" data-tip="0.5">+0.50 €</button>
+            <button type="button" class="chip-btn" data-tip="1">+1.00 €</button>
+            <button type="button" class="chip-btn" data-tip="2">+2.00 €</button>
+            <input id="pay-tip-custom" type="number" min="0" step="0.10" placeholder="Otra €" class="tip-input mono" aria-label="Propina personalizada" />
+          </div>
+        </div>
+
+        <!-- Pestañas de método de pago -->
+        <div class="pay-methods" role="tablist" aria-label="Métodos de pago">
+          <button type="button" class="pay-method-tab is-active" data-method="CARD" role="tab" aria-selected="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="5" width="20" height="14" rx="2.5" />
+              <line x1="2" y1="10" x2="22" y2="10" />
+            </svg>
+            <span>Tarjeta</span>
+          </button>
+          <button type="button" class="pay-method-tab" data-method="BIZUM" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="7" y="2" width="10" height="20" rx="2.5" />
+              <line x1="11" y1="18" x2="13" y2="18" />
+            </svg>
+            <span>Bizum</span>
+          </button>
+          <button type="button" class="pay-method-tab" data-method="CASH" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="6" width="20" height="12" rx="2" />
+              <circle cx="12" cy="12" r="2.5" />
+            </svg>
+            <span>Efectivo</span>
+          </button>
+        </div>
+
+        <div id="pay-error-banner" class="alert-banner alert-banner--error hidden" role="alert"></div>
+
+        <!-- PANEL TARJETA -->
+        <form id="pay-form-card" class="pay-panel form-stack" autocomplete="off" novalidate>
+          <!-- Tarjeta visual interactiva -->
+          <div id="virtual-card" class="virtual-card" data-brand="VISA">
+            <div class="virtual-card__top">
+              <div class="virtual-card__chip-wrap">
+                <div class="card-chip" aria-hidden="true"></div>
+                <svg class="contactless-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <path d="M8.5 14.5a5 5 0 0 1 0-5" />
+                  <path d="M12 17a8.5 8.5 0 0 1 0-10" />
+                  <path d="M15.5 19.5a12 12 0 0 1 0-15" />
+                </svg>
+              </div>
+              <span id="vcard-brand" class="virtual-card__brand">VISA</span>
+            </div>
+            <div id="vcard-number" class="virtual-card__number mono">•••• •••• •••• ••••</div>
+            <div class="virtual-card__bottom">
+              <div>
+                <span class="virtual-card__label">Titular</span>
+                <div id="vcard-holder" class="virtual-card__val">TITULAR TAXITECH</div>
+              </div>
+              <div class="virtual-card__exp">
+                <span class="virtual-card__label">Caduca</span>
+                <div id="vcard-expiry" class="virtual-card__val mono">MM/AA</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="test-chips">
+            <span class="test-chips__title">Tarjetas de prueba (1 toque):</span>
+            <div class="test-chips__row">
+              <button type="button" class="test-chip test-chip--ok" data-preset-card="visa">✓ Visa 4242</button>
+              <button type="button" class="test-chip test-chip--ok" data-preset-card="mastercard">✓ Mastercard 5555</button>
+              <button type="button" class="test-chip test-chip--fail" data-preset-card="funds">✕ Sin Fondos 9995</button>
+              <button type="button" class="test-chip test-chip--fail" data-preset-card="declined">✕ Denegada 0002</button>
+            </div>
+          </div>
+
+          <label class="field">
+            <span class="field-label">Número de tarjeta</span>
+            <input id="card-number" type="text" inputmode="numeric" maxlength="23" class="input-control mono" placeholder="4242 4242 4242 4242" required />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Titular de la tarjeta</span>
+            <input id="card-holder" type="text" maxlength="64" class="input-control" placeholder="Ana García López" required />
+          </label>
+
+          <div class="field-row field-row--tight">
+            <label class="field">
+              <span class="field-label">Caducidad</span>
+              <input id="card-expiry" type="text" inputmode="numeric" maxlength="7" class="input-control mono" placeholder="12/28" required />
+            </label>
+            <label class="field">
+              <span class="field-label">CVC / CVV</span>
+              <input id="card-cvc" type="password" inputmode="numeric" maxlength="4" class="input-control mono" placeholder="123" required />
+            </label>
+          </div>
+
+          <button id="pay-submit-card" type="submit" class="btn btn--pay btn--lg btn--full">
+            <span class="btn-spinner hidden" aria-hidden="true"></span>
+            <span id="pay-submit-card-label">Pagar 0.00 €</span>
+          </button>
+        </form>
+
+        <!-- PANEL BIZUM -->
+        <form id="pay-form-bizum" class="pay-panel form-stack hidden" autocomplete="off" novalidate>
+          <div class="bizum-hero">
+            <div class="bizum-logo">bizum</div>
+            <p class="small-copy muted">Pago móvil instantáneo entre particulares y TPV TaxiTech.</p>
+          </div>
+
+          <div class="test-chips">
+            <span class="test-chips__title">Teléfonos sandbox (1 toque):</span>
+            <div class="test-chips__row">
+              <button type="button" class="test-chip test-chip--ok" data-preset-bizum="612345678">✓ 612345678 (Aprobar)</button>
+              <button type="button" class="test-chip test-chip--fail" data-preset-bizum="600000000">✕ 600000000 (Rechazar)</button>
+            </div>
+          </div>
+
+          <label class="field">
+            <span class="field-label">Teléfono móvil español (9 dígitos)</span>
+            <input id="bizum-phone" type="tel" inputmode="tel" maxlength="15" class="input-control mono" placeholder="612 345 678" required />
+          </label>
+
+          <button id="pay-submit-bizum" type="submit" class="btn btn--pay btn--lg btn--full">
+            <span class="btn-spinner hidden" aria-hidden="true"></span>
+            <span id="pay-submit-bizum-label">Solicitar Bizum · 0.00 €</span>
+          </button>
+        </form>
+
+        <!-- PANEL EFECTIVO -->
+        <form id="pay-form-cash" class="pay-panel form-stack hidden" autocomplete="off" novalidate>
+          <div class="test-chips">
+            <span class="test-chips__title">Entrega rápida:</span>
+            <div class="test-chips__row">
+              <button type="button" class="test-chip" data-cash-preset="exact">Exacto</button>
+              <button type="button" class="test-chip" data-cash-preset="5">5 €</button>
+              <button type="button" class="test-chip" data-cash-preset="10">10 €</button>
+              <button type="button" class="test-chip" data-cash-preset="20">20 €</button>
+              <button type="button" class="test-chip" data-cash-preset="50">50 €</button>
+            </div>
+          </div>
+
+          <label class="field">
+            <span class="field-label">Importe entregado por el cliente (€)</span>
+            <input id="cash-tendered" type="number" step="0.01" min="0" class="input-control mono" placeholder="0.00" required />
+          </label>
+
+          <div id="cash-change-box" class="cash-change-box">
+            <span>Cambio a devolver</span>
+            <strong id="cash-change-value" class="mono">0.00 €</strong>
+          </div>
+
+          <button id="pay-submit-cash" type="submit" class="btn btn--pay btn--lg btn--full">
+            <span class="btn-spinner hidden" aria-hidden="true"></span>
+            <span id="pay-submit-cash-label">Confirmar Cobro en Efectivo</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Vista de Comprobante Aprobado (Voucher) -->
+      <div id="pay-voucher-view" class="pay-voucher hidden" aria-live="polite">
+        <div class="voucher-seal" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 6L9 17l-5-5" />
+          </svg>
+        </div>
+        <h3 class="voucher-title">¡Pago Aprobado!</h3>
+        <p class="muted small-copy" id="voucher-subtitle">Operación confirmada en entorno sandbox.</p>
+        <div id="voucher-total" class="voucher-total mono">0.00 €</div>
+
+        <dl class="receipt-details">
+          <div class="receipt-row">
+            <dt>Referencia TPV</dt>
+            <dd id="voucher-tx-id" class="mono">--</dd>
+          </div>
+          <div class="receipt-row">
+            <dt>Autorización</dt>
+            <dd id="voucher-auth-code" class="mono">--</dd>
+          </div>
+          <div class="receipt-row">
+            <dt>Método</dt>
+            <dd id="voucher-method" class="mono">--</dd>
+          </div>
+          <div class="receipt-row">
+            <dt>Carrera base</dt>
+            <dd id="voucher-base" class="mono">--</dd>
+          </div>
+          <div class="receipt-row">
+            <dt>Propina</dt>
+            <dd id="voucher-tip" class="mono">--</dd>
+          </div>
+          <div id="voucher-cash-row" class="receipt-row hidden">
+            <dt>Entregado / Cambio</dt>
+            <dd id="voucher-cash-detail" class="mono">--</dd>
+          </div>
+          <div class="receipt-row">
+            <dt>Fecha y hora</dt>
+            <dd id="voucher-date" class="mono">--</dd>
+          </div>
+        </dl>
+
+        <div id="voucher-history-wrap" class="voucher-history hidden">
+          <h4 class="voucher-history__title">Intentos registrados</h4>
+          <ul id="voucher-history-list" class="voucher-history__list"></ul>
+        </div>
+
+        <div class="voucher-actions">
+          <button id="voucher-done-btn" type="button" class="btn btn--primary btn--lg btn--full">Listo · Volver</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Cambio de Contraseña -->
-  <div id="password-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
+  <div id="password-modal" class="overlay overlay--sheet hidden" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
     <div class="modal-card glass-card">
       <div class="card-header">
         <h2 id="password-modal-title" class="card-title">Cambiar Contraseña</h2>

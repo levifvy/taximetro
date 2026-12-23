@@ -135,6 +135,73 @@ class RideResponse(BaseModel):
     total_cost: float
     driver_username: str = "taxista"
     created_at: Optional[str] = None
+    payment_status: str = "PENDING"
+    payment_method: Optional[str] = None
+    payment_reference: Optional[str] = None
+    paid_at: Optional[str] = None
+    tip_amount: float = 0.0
+
+
+class PayRideRequest(BaseModel):
+    """Solicitud de cobro mediante la pasarela sandbox TaxiTech Pay."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    method: Literal["CARD", "BIZUM", "CASH"]
+    tip_amount: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    card_number: Optional[str] = None
+    card_holder: Optional[str] = None
+    card_expiry: Optional[str] = None
+    card_cvc: Optional[str] = None
+    bizum_phone: Optional[str] = None
+    amount_tendered: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+
+    @field_validator("method", mode="before")
+    @classmethod
+    def normalize_method(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
+
+class PaymentTransactionResponse(BaseModel):
+    """Representación serializada de una transacción de pago sandbox."""
+
+    model_config = ConfigDict(extra="allow")
+
+    transaction_id: str
+    ride_id: str
+    method: str
+    status: str
+    ride_amount: float
+    tip_amount: float = 0.0
+    total_charged: float = 0.0
+    currency: str = "EUR"
+    card_brand: Optional[str] = None
+    card_last4: Optional[str] = None
+    cardholder_name: Optional[str] = None
+    bizum_phone_masked: Optional[str] = None
+    amount_tendered: Optional[float] = None
+    change_due: Optional[float] = None
+    authorization_code: Optional[str] = None
+    failure_code: Optional[str] = None
+    failure_reason: Optional[str] = None
+    is_sandbox: bool = True
+    processed_at: str
+
+
+class PayRideResponse(BaseModel):
+    """Resultado de un cobro aprobado."""
+
+    ride: RideResponse
+    transaction: PaymentTransactionResponse
+
+
+class RidePaymentsResponse(BaseModel):
+    """Historial de transacciones de pago asociadas a una carrera."""
+
+    ride_id: str
+    items: list[PaymentTransactionResponse]
 
 
 class DailySummaryResponse(BaseModel):

@@ -12,8 +12,12 @@ import threading
 import time
 from typing import Callable, Optional
 
-from argon2 import PasswordHasher as Argon2PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+try:
+    from argon2 import PasswordHasher as Argon2PasswordHasher
+    from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+except ImportError:
+    Argon2PasswordHasher = None  # type: ignore[assignment,misc]
+    InvalidHashError = VerificationError = VerifyMismatchError = Exception  # type: ignore[assignment,misc]
 
 from taxitech.core.enums import UserRole
 from taxitech.core.exceptions import AuthenticationError
@@ -22,6 +26,7 @@ from taxitech.infrastructure.logger import get_logger
 from taxitech.infrastructure.repositories.user_repo import UserRepository
 
 MIN_PASSWORD_LENGTH = 6
+PBKDF2_FALLBACK_ITERATIONS = 600_000
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -34,16 +39,25 @@ def _b64url_decode(encoded: str) -> bytes:
 
 
 class PasswordHasher:
-    """Hashes passwords with Argon2id and verifies Argon2id and pbkdf2_sha256 hashes."""
+    """Hashes passwords with Argon2id (PBKDF2-SHA256 fallback) and verifies both formats."""
 
     def __init__(self) -> None:
-        self._argon2 = Argon2PasswordHasher()
+        self._argon2 = Argon2PasswordHasher() if Argon2PasswordHasher is not None else None
 
     def hash_password(self, password: str) -> str:
-        """Hash a plaintext password using Argon2id."""
+        """Hash a plaintext password using Argon2id, falling back to pbkdf2_sha256 if absent."""
         if not isinstance(password, str) or not password:
             raise ValueError("La contraseña no puede estar vacía.")
-        return self._argon2.hash(password)
+        if self._argon2 is not None:
+            return self._argon2.hash(password)
+        salt = secrets.token_hex(16)
+        derived = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt.encode("utf-8"),
+            PBKDF2_FALLBACK_ITERATIONS,
+        ).hex()
+        return f"pbkdf2_sha256${PBKDF2_FALLBACK_ITERATIONS}${salt}${derived}"
 
     def verify_password(self, password: str, stored_hash: str) -> bool:
         """Verify plaintext password against an Argon2id or pbkdf2_sha256 hash."""
@@ -51,6 +65,8 @@ class PasswordHasher:
             return False
 
         if stored_hash.startswith("$argon2"):
+            if self._argon2 is None:
+                return False
             try:
                 return self._argon2.verify(stored_hash, password)
             except (VerifyMismatchError, InvalidHashError, VerificationError):

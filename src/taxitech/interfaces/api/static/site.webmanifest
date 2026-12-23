@@ -1,0 +1,27 @@
+{
+  "name": "TaxiTech Solutions · Cabina y Flota",
+  "short_name": "TaxiTech",
+  "description": "Terminal digital de taxímetro, pasarela TPV sandbox y cuadre de caja (TTX-247).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/static/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
