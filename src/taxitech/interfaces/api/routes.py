@@ -171,11 +171,22 @@ def get_current_ride(
     _user: User = Depends(get_current_user),
     service: TaximeterService = Depends(get_taximeter_service),
 ) -> CurrentRideResponse:
-    """Obtiene la vista en vivo de la carrera activa, si existe."""
+    """Obtiene la vista en vivo de la carrera activa y el estado de cobro reciente."""
     preview = service.get_current_preview()
-    if preview is None:
-        return CurrentRideResponse(active=False, ride=None)
-    return CurrentRideResponse(active=True, ride=RidePreviewResponse(**preview.to_dict()))
+    recent_finished = service.get_recent_finished_rides(limit=10)
+    last_finished = recent_finished[0] if recent_finished else None
+    pending = service.get_pending_payment_ride()
+
+    return CurrentRideResponse(
+        active=preview is not None,
+        ride=RidePreviewResponse(**preview.to_dict()) if preview is not None else None,
+        pending_payment_ride=(
+            RideResponse(**pending.to_dict()) if pending is not None else None
+        ),
+        last_finished_ride=(
+            RideResponse(**last_finished.to_dict()) if last_finished is not None else None
+        ),
+    )
 
 
 @router.post(

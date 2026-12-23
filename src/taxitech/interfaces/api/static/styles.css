@@ -1312,6 +1312,7 @@ kbd {
 .passenger-hero {
   padding: clamp(1.15rem, 3vw, 1.75rem);
   border-top: 4px solid var(--cyan);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
 .passenger-hero[data-status="MOVING"] {
@@ -1320,6 +1321,33 @@ kbd {
 
 .passenger-hero[data-status="STOPPED"] {
   border-top-color: var(--amber);
+}
+
+.passenger-hero[data-status="PAYMENT_DUE"] {
+  border-top-color: var(--amber);
+  border-color: var(--amber-border);
+  box-shadow: 0 20px 50px rgba(245, 158, 11, 0.2);
+}
+
+.passenger-hero[data-status="PAYMENT_DUE"] .passenger-fare {
+  color: var(--amber-text);
+}
+
+.passenger-hero[data-status="PAID"] {
+  border-top-color: var(--emerald);
+  border-color: var(--emerald-border);
+  box-shadow: 0 20px 50px rgba(16, 185, 129, 0.16);
+}
+
+.passenger-hero[data-status="PAID"] .passenger-fare {
+  color: var(--emerald);
+}
+
+.pax-hero-actions {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
 
 .passenger-hero__top {

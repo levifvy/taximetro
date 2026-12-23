@@ -502,3 +502,61 @@ class TestTaxitechAPI:
             # Newly created user can log in immediately
             new_token = self._login(client, "conductor2", "ClaveConductor2")
             assert new_token
+
+    def test_passenger_receives_pending_payment_in_current_poll_and_pays(
+        self, app_container: AppContainer
+    ) -> None:
+        app = create_app(app_container)
+        with TestClient(app) as client:
+            driver_token = self._login(client, "taxista", "taxitech2025")
+            passenger_token = self._login(client, "pasajero", "pasajero2025")
+            driver_headers = {"Authorization": f"Bearer {driver_token}"}
+            passenger_headers = {"Authorization": f"Bearer {passenger_token}"}
+
+            # 1. Driver starts, moves, and finishes a ride
+            started = client.post("/api/v1/rides/start", headers=driver_headers)
+            assert started.status_code == 201
+            moved = client.put(
+                "/api/v1/rides/status",
+                json={"status": "MOVING"},
+                headers=driver_headers,
+            )
+            assert moved.status_code == 200
+            stopped = client.post("/api/v1/rides/stop", headers=driver_headers)
+            assert stopped.status_code == 200
+            ride_id = stopped.json()["ride_id"]
+
+            # 2. Passenger polls /current and immediately receives pending_payment_ride
+            poll = client.get("/api/v1/rides/current", headers=passenger_headers)
+            assert poll.status_code == 200
+            poll_data = poll.json()
+            assert poll_data["active"] is False
+            assert poll_data["pending_payment_ride"] is not None
+            assert poll_data["pending_payment_ride"]["ride_id"] == ride_id
+            assert poll_data["pending_payment_ride"]["payment_status"] == "PENDING"
+            assert poll_data["last_finished_ride"] is not None
+            assert poll_data["last_finished_ride"]["ride_id"] == ride_id
+
+            # 3. Passenger fetches timezone-free history without target_date
+            history = client.get("/api/v1/rides/history?limit=15", headers=passenger_headers)
+            assert history.status_code == 200
+            assert ride_id in [item["ride_id"] for item in history.json()["items"]]
+
+            # 4. Passenger pays via Bizum
+            paid = client.post(
+                f"/api/v1/rides/{ride_id}/pay",
+                json={"method": "BIZUM", "bizum_phone": "612345678"},
+                headers=passenger_headers,
+            )
+            assert paid.status_code == 200
+            assert paid.json()["ride"]["payment_status"] == "PAID"
+
+            # 5. Both Driver and Passenger see cleared pending_payment_ride and PAID last_finished_ride
+            for headers in (driver_headers, passenger_headers):
+                after = client.get("/api/v1/rides/current", headers=headers)
+                assert after.status_code == 200
+                after_data = after.json()
+                assert after_data["pending_payment_ride"] is None
+                assert after_data["last_finished_ride"] is not None
+                assert after_data["last_finished_ride"]["ride_id"] == ride_id
+                assert after_data["last_finished_ride"]["payment_status"] == "PAID"

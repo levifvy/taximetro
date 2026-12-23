@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Callable, Optional
 
 from taxitech.core.calculator import FareCalculator
-from taxitech.core.enums import RideStatus
+from taxitech.core.enums import PaymentStatus, RideStatus
 from taxitech.core.exceptions import (
     InvalidStatusTransitionError,
     NoActiveRideError,
@@ -73,6 +73,23 @@ class TaximeterService:
                     )
                     break
 
+    def _sync_active_ride_state(self) -> None:
+        """Keep in-memory active ride synchronized with persistence in serverless mode."""
+        if not self._rehydrate_active:
+            return
+        with self._lock:
+            if self.current_ride is not None:
+                persisted = self.repository.get_by_id(self.current_ride.ride_id)
+                if persisted is None or persisted.status == RideStatus.FINISHED:
+                    self._logger.info(
+                        "Estado local sincronizado: carrera %s ya no está activa en persistencia.",
+                        self.current_ride.ride_id,
+                    )
+                    self.current_ride = None
+                    self._segment_start = None
+            if self.current_ride is None:
+                self._rehydrate_if_needed()
+
     def _compute_accumulated(self, ride: Ride, now: float) -> tuple[float, float]:
         elapsed = max(0.0, now - self._segment_start) if self._segment_start is not None else 0.0
         stopped = float(ride.stopped_seconds)
@@ -95,8 +112,7 @@ class TaximeterService:
     def start_ride(self, driver_username: str = "taxista") -> Ride:
         """Start a new ride in STOPPED state using the latest valid fare configuration."""
         with self._lock:
-            if self.current_ride is None:
-                self._rehydrate_if_needed()
+            self._sync_active_ride_state()
             if self.current_ride is not None:
                 self._logger.warning(
                     "Intento de iniciar carrera con una carrera activa (%s).",
@@ -133,8 +149,7 @@ class TaximeterService:
     def change_status(self, new_status: RideStatus) -> Ride:
         """Transition active ride between STOPPED and MOVING (idempotent on same status)."""
         with self._lock:
-            if self.current_ride is None:
-                self._rehydrate_if_needed()
+            self._sync_active_ride_state()
             if self.current_ride is None:
                 self._logger.warning("Intento de cambio de estado sin carrera activa.")
                 raise NoActiveRideError("No hay ninguna carrera activa.")
@@ -177,8 +192,7 @@ class TaximeterService:
     def finish_ride(self) -> Ride:
         """Finalize active ride, persist exact total fare, and return the receipt snapshot."""
         with self._lock:
-            if self.current_ride is None:
-                self._rehydrate_if_needed()
+            self._sync_active_ride_state()
             if self.current_ride is None:
                 self._logger.warning("Intento de finalizar carrera sin carrera activa.")
                 raise NoActiveRideError("No hay ninguna carrera activa para finalizar.")
@@ -211,8 +225,7 @@ class TaximeterService:
     def get_current_preview(self) -> Optional[RidePreview]:
         """Return a non-mutating live preview of the active ride, or None if idle."""
         with self._lock:
-            if self.current_ride is None:
-                self._rehydrate_if_needed()
+            self._sync_active_ride_state()
             if self.current_ride is None:
                 return None
 
@@ -261,6 +274,22 @@ class TaximeterService:
             limit=limit,
             offset=offset,
         )
+
+    def get_recent_finished_rides(self, limit: int = 10) -> list[Ride]:
+        """Return newest finished rides regardless of calendar date/timezone."""
+        return self.repository.list_all(
+            target_date=None,
+            only_finished=True,
+            limit=limit,
+            offset=0,
+        )
+
+    def get_pending_payment_ride(self) -> Optional[Ride]:
+        """Return the newest finished ride awaiting payment (PENDING or FAILED)."""
+        for ride in self.get_recent_finished_rides(limit=10):
+            if ride.payment_status != PaymentStatus.PAID:
+                return ride
+        return None
 
     def get_daily_summary(self, target_date: Optional[date] = None) -> DailySummary:
         """Compute daily cash reconciliation summary from persisted finished rides."""

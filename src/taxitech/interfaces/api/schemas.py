@@ -134,10 +134,12 @@ class RidePreviewResponse(BaseModel):
 
 
 class CurrentRideResponse(BaseModel):
-    """Estado actual del taxímetro (activo o libre)."""
+    """Estado actual del taxímetro (activo o libre) junto con estado de cobro reciente."""
 
     active: bool
     ride: Optional[RidePreviewResponse] = None
+    pending_payment_ride: Optional[RideResponse] = None
+    last_finished_ride: Optional[RideResponse] = None
 
 
 class RideStatusUpdateRequest(BaseModel):

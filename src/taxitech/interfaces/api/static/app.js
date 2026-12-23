@@ -34,6 +34,11 @@
     },
     currentRide: null,
     lastFinishedRide: null,
+    pendingPaymentRide: null,
+    lastFinishedRideFromPoll: null,
+    autoOpenedPaxRideIds: new Set(),
+    lastFinishedSignature: "",
+    passengerReceipts: [],
     historyItems: [],
     adminUsers: [],
     lastSyncPerf: 0,
@@ -145,6 +150,9 @@
     paxTimeMoving: document.getElementById("pax-time-moving"),
     paxTimeTotal: document.getElementById("pax-time-total"),
     paxCurrentRate: document.getElementById("pax-current-rate"),
+    paxHeroActions: document.getElementById("pax-hero-actions"),
+    paxHeroPayBtn: document.getElementById("pax-hero-pay-btn"),
+    paxHeroTicketBtn: document.getElementById("pax-hero-ticket-btn"),
     paxActionCard: document.getElementById("pax-action-card"),
     paxPayPrompt: document.getElementById("pax-pay-prompt"),
     paxDueRideId: document.getElementById("pax-due-ride-id"),
@@ -426,11 +434,41 @@
     state.token = null;
     state.user = null;
     state.currentRide = null;
+    state.pendingPaymentRide = null;
+    state.lastFinishedRideFromPoll = null;
+    state.lastFinishedSignature = "";
+    state.passengerReceipts = [];
+    state.autoOpenedPaxRideIds.clear();
     state.historyItems = [];
     state.adminUsers = [];
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
     sessionStorage.removeItem(SESSION_USER_KEY);
     stopLoops();
+  }
+
+  /* -------------------- Canal Cross-Tab (BroadcastChannel) -------------------- */
+
+  const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("taxitech_sync") : null;
+
+  function broadcastSync(reason = "update") {
+    if (!syncChannel) return;
+    try {
+      syncChannel.postMessage({ reason, at: Date.now() });
+    } catch {
+      // Ignorar si el canal fue cerrado
+    }
+  }
+
+  if (syncChannel) {
+    syncChannel.addEventListener("message", () => {
+      if (!state.token) return;
+      syncCurrentRide();
+      if (state.activeView === "pasajero") {
+        loadPassengerReceipts();
+      } else if (state.activeView === "flota") {
+        loadHistoryAndSummary();
+      }
+    });
   }
 
   function loadSession() {
@@ -611,7 +649,8 @@
         loadAdminUsers();
       }
     } else if (view === "pasajero") {
-      loadHistoryAndSummary();
+      loadPassengerReceipts();
+      renderPassengerHeroIdleState();
     }
   }
 
@@ -662,6 +701,81 @@
     return { ride, isMoving, stoppedSec, movingSec, totalSec, rideFare, stoppedCost, movingCost, totalCost, activeRate };
   }
 
+  function renderPassengerHeroIdleState() {
+    const pending = state.pendingPaymentRide;
+    const lastFin = state.lastFinishedRideFromPoll;
+
+    if (pending) {
+      const cur = pending.fare?.currency || state.fare.currency;
+      const isFailed = (pending.payment_status || "").toUpperCase() === "FAILED";
+      el.paxHeroCard.dataset.status = "PAYMENT_DUE";
+      el.paxStatusPill.className = isFailed ? "status-pill status-pill--stopped" : "status-pill status-pill--stopped";
+      el.paxStatusText.textContent = isFailed
+        ? "PAGO RECHAZADO · REINTENTAR"
+        : "FIN DE TRAYECTO · PAGO PENDIENTE";
+      el.paxFareDisplay.textContent = formatMoney(pending.total_cost, cur);
+      el.paxDriverLine.innerHTML = `Conductor: <strong>${escapeHtml(pending.driver_username || "taxista")}</strong> · ${escapeHtml(formatShortId(pending.ride_id))}`;
+      el.paxTimeStopped.textContent = formatDuration(pending.stopped_seconds);
+      el.paxTimeMoving.textContent = formatDuration(pending.moving_seconds);
+      el.paxTimeTotal.textContent = formatDuration(pending.total_duration_seconds);
+      el.paxCurrentRate.textContent = formatRate(0, cur);
+
+      el.paxHeroActions.classList.remove("hidden");
+      el.paxHeroPayBtn.classList.remove("hidden");
+      el.paxHeroPayBtn.dataset.payRideId = pending.ride_id;
+      el.paxHeroTicketBtn.classList.add("hidden");
+
+      el.paxActionCard.classList.remove("hidden");
+      el.paxPaidBanner.classList.add("hidden");
+      el.paxPayPrompt.classList.remove("hidden");
+      el.paxDueRideId.textContent = formatShortId(pending.ride_id);
+      el.paxDueAmount.textContent = formatMoney(pending.total_cost, cur);
+      el.paxPayNowBtn.dataset.payRideId = pending.ride_id;
+      return;
+    }
+
+    if (lastFin && (lastFin.payment_status || "").toUpperCase() === "PAID") {
+      const cur = lastFin.fare?.currency || state.fare.currency;
+      const totalWithTip = roundMoney(Number(lastFin.total_cost || 0) + Number(lastFin.tip_amount || 0));
+      el.paxHeroCard.dataset.status = "PAID";
+      el.paxStatusPill.className = "status-pill status-pill--moving";
+      el.paxStatusText.textContent = "VIAJE PAGADO";
+      el.paxFareDisplay.textContent = formatMoney(totalWithTip, cur);
+      el.paxDriverLine.innerHTML = `Ref: <strong class="mono">${escapeHtml(lastFin.payment_reference || formatShortId(lastFin.ride_id))}</strong> · ${escapeHtml(lastFin.driver_username || "taxista")}`;
+      el.paxTimeStopped.textContent = formatDuration(lastFin.stopped_seconds);
+      el.paxTimeMoving.textContent = formatDuration(lastFin.moving_seconds);
+      el.paxTimeTotal.textContent = formatDuration(lastFin.total_duration_seconds);
+      el.paxCurrentRate.textContent = formatRate(0, cur);
+
+      el.paxHeroActions.classList.remove("hidden");
+      el.paxHeroPayBtn.classList.add("hidden");
+      el.paxHeroTicketBtn.classList.remove("hidden");
+      el.paxHeroTicketBtn.dataset.payRideId = lastFin.ride_id;
+
+      el.paxActionCard.classList.remove("hidden");
+      el.paxPayPrompt.classList.add("hidden");
+      el.paxPaidBanner.classList.remove("hidden");
+      el.paxPaidRef.textContent = lastFin.payment_reference || formatShortId(lastFin.ride_id);
+      el.paxPaidAmount.textContent = formatMoney(totalWithTip, cur);
+      el.paxViewTicketBtn.dataset.payRideId = lastFin.ride_id;
+      return;
+    }
+
+    el.paxHeroCard.dataset.status = "IDLE";
+    el.paxStatusPill.className = "status-pill status-pill--idle";
+    el.paxStatusText.textContent = "Esperando viaje";
+    el.paxFareDisplay.textContent = formatMoney(0);
+    el.paxDriverLine.innerHTML = "Listo para iniciar servicio";
+    el.paxTimeStopped.textContent = "00:00";
+    el.paxTimeMoving.textContent = "00:00";
+    el.paxTimeTotal.textContent = "00:00";
+    el.paxCurrentRate.textContent = formatRate(0);
+    el.paxHeroActions.classList.add("hidden");
+    el.paxHeroPayBtn.classList.add("hidden");
+    el.paxHeroTicketBtn.classList.add("hidden");
+    el.paxActionCard.classList.add("hidden");
+  }
+
   function renderMeterFrame() {
     const live = computeLiveMetrics();
 
@@ -683,16 +797,8 @@
       renderFareLabels();
       updateButtons(null);
 
-      // Pasajero
-      el.paxHeroCard.dataset.status = "IDLE";
-      el.paxStatusPill.className = "status-pill status-pill--idle";
-      el.paxStatusText.textContent = "Esperando viaje";
-      el.paxFareDisplay.textContent = formatMoney(0);
-      el.paxDriverLine.innerHTML = "Listo para iniciar servicio";
-      el.paxTimeStopped.textContent = "00:00";
-      el.paxTimeMoving.textContent = "00:00";
-      el.paxTimeTotal.textContent = "00:00";
-      el.paxCurrentRate.textContent = formatRate(0);
+      // Pasajero (muestra pago pendiente o justificante pagado inmediatamente)
+      renderPassengerHeroIdleState();
 
       // Monitor Admin
       el.adminLiveMonitor.dataset.status = "IDLE";
@@ -742,6 +848,8 @@
     el.paxTimeMoving.textContent = formatDuration(movingSec);
     el.paxTimeTotal.textContent = formatDuration(totalSec);
     el.paxCurrentRate.textContent = formatRate(activeRate, rideFare.currency);
+    el.paxHeroActions.classList.add("hidden");
+    el.paxActionCard.classList.add("hidden");
 
     // Monitor Admin
     el.adminLiveMonitor.dataset.status = ride.status;
@@ -766,27 +874,9 @@
   }
 
   function renderPassengerReceipts(items) {
-    const latest = items && items.length ? items[0] : null;
-    if (!latest || state.currentRide) {
-      el.paxActionCard.classList.add("hidden");
-    } else {
-      const cur = latest.fare?.currency || state.fare.currency;
-      const isPaid = (latest.payment_status || "").toUpperCase() === "PAID";
-      el.paxActionCard.classList.remove("hidden");
-      if (isPaid) {
-        el.paxPayPrompt.classList.add("hidden");
-        el.paxPaidBanner.classList.remove("hidden");
-        el.paxPaidRef.textContent = latest.payment_reference || formatShortId(latest.ride_id);
-        const totalWithTip = roundMoney(Number(latest.total_cost || 0) + Number(latest.tip_amount || 0));
-        el.paxPaidAmount.textContent = formatMoney(totalWithTip, cur);
-        el.paxViewTicketBtn.dataset.payRideId = latest.ride_id;
-      } else {
-        el.paxPaidBanner.classList.add("hidden");
-        el.paxPayPrompt.classList.remove("hidden");
-        el.paxDueRideId.textContent = formatShortId(latest.ride_id);
-        el.paxDueAmount.textContent = formatMoney(latest.total_cost, cur);
-        el.paxPayNowBtn.dataset.payRideId = latest.ride_id;
-      }
+    state.passengerReceipts = items || [];
+    if (!state.currentRide) {
+      renderPassengerHeroIdleState();
     }
 
     if (!items || !items.length) {
@@ -875,17 +965,89 @@
       const res = await apiFetch("/api/v1/rides/current");
       const data = await res.json();
       const hadRide = state.currentRide !== null;
+
       state.lastSyncPerf = performance.now();
       state.currentRide = data.active ? data.ride : null;
+      state.pendingPaymentRide = data.pending_payment_ride || null;
+      state.lastFinishedRideFromPoll = data.last_finished_ride || null;
       state.lastSyncLabel = new Date().toLocaleTimeString("es-ES", { hour12: false });
       el.syncStatusLabel.textContent = `Sync ${state.lastSyncLabel}`;
       renderMeterFrame();
 
-      if (hadRide && !state.currentRide && (state.activeView === "pasajero" || state.activeView === "flota")) {
+      const lastFin = state.lastFinishedRideFromPoll;
+      const newSig = lastFin
+        ? `${lastFin.ride_id}:${lastFin.payment_status}:${lastFin.tip_amount || 0}`
+        : "";
+      const sigChanged = newSig !== state.lastFinishedSignature;
+      state.lastFinishedSignature = newSig;
+
+      // Sincronización bidireccional del conductor cuando el pasajero paga en su móvil
+      if (
+        lastFin &&
+        (lastFin.payment_status || "").toUpperCase() === "PAID" &&
+        state.lastFinishedRide &&
+        state.lastFinishedRide.ride_id === lastFin.ride_id &&
+        (state.lastFinishedRide.payment_status || "").toUpperCase() !== "PAID"
+      ) {
+        showReceipt(lastFin);
+        loadQuickSummary();
         loadHistoryAndSummary();
+        showToast("¡Pago completado por el pasajero!", "success");
+
+        const modalOpenOnSameRide =
+          !el.paymentModal.classList.contains("hidden") &&
+          state.payRide &&
+          state.payRide.ride_id === lastFin.ride_id &&
+          !el.payCheckoutView.classList.contains("hidden");
+        if (modalOpenOnSameRide) {
+          state.payRide = lastFin;
+          renderVoucher(lastFin, null, []);
+          apiFetch(`/api/v1/rides/${encodeURIComponent(lastFin.ride_id)}/payments`)
+            .then((r) => r.json())
+            .then((d) => {
+              const txs = d.items || [];
+              const approved = txs.find((t) => t.status === "PAID") || txs[0] || null;
+              renderVoucher(lastFin, approved, txs);
+            })
+            .catch(() => {});
+        }
+      }
+
+      if (sigChanged || (hadRide && !state.currentRide)) {
+        if (state.activeView === "pasajero") {
+          loadPassengerReceipts();
+        } else if (state.activeView === "flota") {
+          loadHistoryAndSummary();
+        }
+        loadQuickSummary();
+      }
+
+      // Auto-abrir pasarela al pasajero cuando finaliza una carrera pendiente de pago
+      const pending = state.pendingPaymentRide;
+      if (
+        !state.currentRide &&
+        pending &&
+        state.activeView === "pasajero" &&
+        !state.autoOpenedPaxRideIds.has(pending.ride_id) &&
+        el.paymentModal.classList.contains("hidden")
+      ) {
+        state.autoOpenedPaxRideIds.add(pending.ride_id);
+        loadPassengerReceipts();
+        openPaymentModal(pending);
       }
     } catch {
       el.syncStatusLabel.textContent = "Reintentando sync...";
+    }
+  }
+
+  async function loadPassengerReceipts() {
+    if (!state.token) return;
+    try {
+      const res = await apiFetch("/api/v1/rides/history?limit=15&offset=0");
+      const data = await res.json();
+      renderPassengerReceipts(data.items || []);
+    } catch (err) {
+      showToast(err.message, "error");
     }
   }
 
@@ -915,7 +1077,9 @@
       state.historyItems = data.items || [];
       renderSummary(data.summary, selectedDate);
       renderHistoryTable(state.historyItems);
-      renderPassengerReceipts(state.historyItems);
+      if (state.activeView !== "pasajero") {
+        renderPassengerReceipts(state.historyItems);
+      }
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -1019,7 +1183,12 @@
   }
 
   async function refreshAll() {
-    const tasks = [syncCurrentRide(), loadFareConfig(), loadQuickSummary(), loadHistoryAndSummary()];
+    const tasks = [syncCurrentRide(), loadFareConfig(), loadQuickSummary()];
+    if (getUserRole() === "PASSENGER") {
+      tasks.push(loadPassengerReceipts());
+    } else {
+      tasks.push(loadHistoryAndSummary());
+    }
     if (getUserRole() === "ADMIN") {
       tasks.push(loadAdminUsers());
     }
@@ -1049,6 +1218,7 @@
       const preview = await res.json();
       state.currentRide = preview;
       state.lastSyncPerf = performance.now();
+      broadcastSync("start");
       showToast(`Carrera ${formatShortId(preview.ride_id)} iniciada (Parado).`, "success");
     });
   }
@@ -1063,6 +1233,7 @@
       const preview = await res.json();
       state.currentRide = preview;
       state.lastSyncPerf = performance.now();
+      broadcastSync("status");
       const label = targetStatus === "MOVING" ? "En movimiento" : "Parado / semáforo";
       showToast(`Estado cambiado a: ${label}.`, "info");
     });
@@ -1073,8 +1244,11 @@
       const res = await apiFetch("/api/v1/rides/stop", { method: "POST" });
       const finished = await res.json();
       state.currentRide = null;
+      state.pendingPaymentRide = finished;
+      state.lastFinishedRideFromPoll = finished;
       state.lastSyncPerf = performance.now();
       showReceipt(finished);
+      broadcastSync("stop");
       showToast(`Carrera finalizada: ${formatMoney(finished.total_cost, finished.fare?.currency)}.`, "success");
       loadQuickSummary();
       loadHistoryAndSummary();
@@ -1312,13 +1486,24 @@
       const tx = data.transaction;
 
       state.payRide = updatedRide;
+      if (state.pendingPaymentRide && state.pendingPaymentRide.ride_id === updatedRide.ride_id) {
+        state.pendingPaymentRide = null;
+      }
+      state.lastFinishedRideFromPoll = updatedRide;
+      state.lastFinishedSignature = `${updatedRide.ride_id}:${updatedRide.payment_status}:${updatedRide.tip_amount || 0}`;
       if (state.lastFinishedRide && state.lastFinishedRide.ride_id === updatedRide.ride_id) {
         showReceipt(updatedRide);
       }
+      renderPassengerHeroIdleState();
       renderVoucher(updatedRide, tx, [tx]);
+      broadcastSync("pay");
       showToast(`Cobro aprobado: ${formatMoney(tx.total_charged, tx.currency)} (${tx.method}).`, "success");
       loadQuickSummary();
-      loadHistoryAndSummary();
+      if (state.activeView === "pasajero") {
+        loadPassengerReceipts();
+      } else {
+        loadHistoryAndSummary();
+      }
     } catch (err) {
       if (err.status === 402) {
         const code = err.payload?.code ? ` [${err.payload.code}]` : "";
@@ -1337,9 +1522,15 @@
   }
 
   function openPaymentById(rideId) {
-    const ride =
-      state.historyItems.find((item) => item.ride_id === rideId) ||
-      (state.lastFinishedRide && state.lastFinishedRide.ride_id === rideId ? state.lastFinishedRide : null);
+    if (!rideId) return;
+    const candidates = [
+      state.pendingPaymentRide,
+      state.lastFinishedRideFromPoll,
+      state.lastFinishedRide,
+      ...state.passengerReceipts,
+      ...state.historyItems,
+    ];
+    const ride = candidates.find((item) => item && item.ride_id === rideId);
     if (ride) openPaymentModal(ride);
   }
 
@@ -1445,7 +1636,22 @@
   el.btnExportCsv.addEventListener("click", handleExportCsv);
   el.paxRefreshBtn.addEventListener("click", () => {
     syncCurrentRide();
-    loadHistoryAndSummary();
+    loadPassengerReceipts();
+  });
+
+  // Reactivación inmediata al volver a la pestaña/ventana
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && state.token) {
+      syncCurrentRide();
+      if (state.activeView === "pasajero") {
+        loadPassengerReceipts();
+      }
+    }
+  });
+  window.addEventListener("focus", () => {
+    if (state.token) {
+      syncCurrentRide();
+    }
   });
 
   // Delegación para botones Cobrar / Ver Ticket en Flota y Pasajero
